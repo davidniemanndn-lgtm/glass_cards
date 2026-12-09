@@ -1,14 +1,14 @@
 /*
- * Waste Pickup Card – Wetter und Müllabfuhr in einer Karte.
+ * Glass Glance – Uhr, Wetter und Müllabfuhr in einer Karte (Teil der Integration Glass Cards).
  * Oben das aktuelle Wetter, darunter die nächste Leerung groß und weitere Leerungen klein daneben.
  * Beide Teile lassen sich im Editor ein- und ausblenden; der Müllteil auch nur für bestimmte Benutzer.
- * Prism-Look (Glas + Neumorphismus) wie die übrigen Karten von davidniemanndn-lgtm.
- * Daten: Sensor „Nächste Leerung“ der Integration waste_pickup
+ * Glas-Look (weicher Verlauf, feiner Rand, weicher Schatten) wie die übrigen Karten von davidniemanndn-lgtm.
+ * Daten: Sensor „Nächste Leerung“ der Integration glass_cards
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.7";
-  const CARD = "waste-pickup-card";
+  const VERSION = "2026.12.8";
+  const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
     { match: "papier, paper", icon: "mdi:package-variant", color: "blue" },
@@ -23,7 +23,7 @@
     card_style: "prism_auto", height: 0, radius: 12, show_date: true, more_position: "below", more_names: false,
   };
 
-  // Farbnamen (wie im Farbwähler von HA) → Prism-Töne
+  // Farbnamen (wie im Farbwähler von HA) → Farbtöne der Karte
   const PALETTE = {
     blue: "#38bdf8", "light-blue": "#7dd3fc", cyan: "#22d3ee", teal: "#2dd4bf", green: "#4ade80",
     "light-green": "#86efac", lime: "#a3e635", yellow: "#facc15", amber: "#fbbf24", orange: "#fb923c",
@@ -288,7 +288,7 @@
 
     static getStubConfig(hass) {
       const ids = Object.keys(hass?.states || {});
-      const own = ids.find((id) => id.startsWith("sensor.") && hass.states[id].attributes?.waste_pickup);
+      const own = ids.find((id) => id.startsWith("sensor.") && hass.states[id].attributes?.glass_cards_waste);
       return {
         weather_entity: ids.find((id) => id.startsWith("weather.")) || "",
         entity: own || ids.find((id) => id.startsWith("sensor.") && /m(ü|ue|u)ll|waste/.test(id)) || "",
@@ -456,26 +456,26 @@
     de: {
       sec_weather: "Uhr und Wetter", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
-      show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Waste Pickup oder Waste Collection Schedule)",
+      show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
       days: "Zeitraum (Tage)", count: "Anzahl weitere Leerungen",
       card_style: "Design", height: "Mindesthöhe (px, 0 = automatisch)", radius: "Eckenradius (px)", show_date: "Datum der nächsten Leerung anzeigen", more_position: "Weitere Leerungen", more_names: "Namen der weiteren Leerungen anzeigen", pos: [["below", "unter der nächsten Leerung"], ["side", "rechts daneben"]],
       match: "Erkennen an (Stichwörter, kommagetrennt)", name: "Anzeigename (optional)", icon: "Symbol", color: "Farbe",
       types: "Abfallarten", add: "Abfallart hinzufügen", reset: "Standard wiederherstellen",
       hint: "Die erste passende Zeile gilt. Groß-/Kleinschreibung egal.",
-      styles: [["prism_auto", "Prism automatisch (hell/dunkel wie HA)"], ["prism", "Prism dunkel"], ["prism_light", "Prism hell"]],
+      styles: [["prism_auto", "Automatisch (hell/dunkel wie HA)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
       sec_weather: "Clock and weather", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
-      show_waste: "Show waste pickup", entity: "Waste entity (Waste Pickup or Waste Collection Schedule)",
+      show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
       days: "Window (days)", count: "Number of further pickups",
       card_style: "Style", height: "Minimum height (px, 0 = auto)", radius: "Corner radius (px)", show_date: "Show date of next pickup", more_position: "Further pickups", more_names: "Show names of further pickups", pos: [["below", "below the next pickup"], ["side", "to the right"]],
       match: "Match (keywords, comma separated)", name: "Display name (optional)", icon: "Icon", color: "Color",
       types: "Waste types", add: "Add waste type", reset: "Restore defaults",
       hint: "The first matching row wins. Case does not matter.",
-      styles: [["prism_auto", "Prism auto (light/dark like HA)"], ["prism", "Prism dark"], ["prism_light", "Prism light"]],
+      styles: [["prism_auto", "Auto (light/dark like HA)"], ["prism", "Dark"], ["prism_light", "Light"]],
     },
   };
 
@@ -515,7 +515,7 @@
         ] },
         { type: "expandable", name: "", title: l.sec_waste, flatten: true, expanded: true, schema: [
           { name: "show_waste", selector: { boolean: {} } },
-          { name: "entity", selector: { entity: { filter: [{ integration: "waste_pickup" }, { integration: "waste_collection_schedule", domain: "sensor" }] } } },
+          { name: "entity", selector: { entity: { filter: [{ integration: "glass_cards" }, { integration: "waste_collection_schedule", domain: "sensor" }] } } },
           { name: "waste_users", selector: { select: { multiple: true, mode: "list", options: users } } },
           { type: "grid", name: "", schema: [
             { name: "days", selector: { number: { min: 1, max: 90, step: 1, mode: "box" } } },
@@ -642,9 +642,9 @@
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === CARD)) {
     window.customCards.push({
-      type: CARD, name: "Waste Pickup", preview: true,
-      description: "Wetter und Müllabfuhr in einer Karte: nächste Leerung groß, weitere klein daneben (Prism-Look)",
+      type: CARD, name: "Glass Glance", preview: true,
+      description: "Uhr, Wetter und Müllabfuhr auf einen Blick, im Glas-Look",
     });
   }
-  console.info(`%c WASTE-PICKUP %c ${VERSION} `, "background:#4ade80;color:#052e16;border-radius:3px 0 0 3px", "background:#1e2024;color:#86efac;border-radius:0 3px 3px 0");
+  console.info(`%c GLASS-GLANCE %c ${VERSION} `, "background:#4ade80;color:#052e16;border-radius:3px 0 0 3px", "background:#1e2024;color:#86efac;border-radius:0 3px 3px 0");
 })();

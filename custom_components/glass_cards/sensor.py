@@ -104,7 +104,7 @@ class NextPickupSensor(SensorEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Waste Pickup",
+            manufacturer="Glass Cards",
             model="Waste Collection Schedule",
             entry_type=DeviceEntryType.SERVICE,
         )
@@ -225,5 +225,5 @@ class NextPickupSensor(SensorEntity):
             "text": first.get("text"),
             "upcoming": self._upcoming,
             "source": self._source,
-            "waste_pickup": True,
+            "glass_cards_waste": True,
         }

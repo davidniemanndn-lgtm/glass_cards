@@ -1,0 +1,348 @@
+/*
+ * Glass Grid Card – Navigations-Buttons in einer gemeinsamen Karte im Glas-Look,
+ * getrennt durch dezente Linien, mit horizontalen Trennern (Spacer).
+ * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
+ */
+(() => {
+  const VERSION = "2026.12.8";
+  const CARD = "glass-grid-card";
+
+  const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_color: "darkorange" };
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const isDe = (hass) => (hass?.locale?.language || hass?.language || "de").startsWith("de");
+  const isLight = (style, hass) =>
+    style === "light" || ((style || "auto") === "auto" && hass?.themes?.darkMode === false);
+
+  const visible = (item, hass) => !Array.isArray(item.users) || !item.users.length || item.users.includes(hass?.user?.id);
+
+  /** Farbe von Symbol/Text: Alarmanlage nach Zustand, sonst nachts (Sonne unter Horizont) die Nachtfarbe. */
+  const colorFor = (item, c, hass) => {
+    const st = item.entity ? hass.states[item.entity] : null;
+    if (st && item.entity.startsWith("alarm_control_panel.")) {
+      if (st.state === "triggered") return { icon: "#f87171", text: "#f87171" };
+      if (st.state.startsWith("armed")) return { icon: "#4ade80", text: null };
+    }
+    if (c.night_color && hass.states["sun.sun"]?.state === "below_horizon") return { icon: c.night_color, text: c.night_color };
+    return { icon: null, text: null };
+  };
+
+  const CSS = `
+    :host { display: block; }
+    ha-card.card {
+      --pz-text: #f4f4f5;
+      --pz-muted: #a1a1aa;
+      --pz-inset-bg: rgba(0, 0, 0, 0.22);
+      --pz-line: rgba(255, 255, 255, 0.08);
+      --pz-ring: rgba(255, 255, 255, 0.09);
+      --pz-base: var(--ha-card-background, var(--card-background-color, #1c1c1e));
+      position: relative; box-sizing: border-box; overflow: hidden; padding: 0;
+      color: var(--pz-text); font-family: var(--ha-font-family-body, Roboto, system-ui, sans-serif);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 45%, rgba(0, 0, 0, 0.12)), var(--pz-base);
+      border: 1px solid var(--pz-ring);
+      box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    }
+    ha-card.card.light {
+      --pz-text: #1e293b;
+      --pz-muted: #64748b;
+      --pz-inset-bg: #e6ebf2;
+      --pz-line: #cbd5e1;
+      --pz-ring: rgba(255, 255, 255, 0.9);
+      background:
+        radial-gradient(120% 60% at 15% 0%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(120% 70% at 100% 100%, rgba(251, 146, 60, 0.08), transparent 60%),
+        linear-gradient(160deg, rgba(248, 250, 252, 0.94), rgba(226, 232, 240, 0.94));
+      box-shadow: 0 24px 50px -26px rgba(15, 23, 42, 0.35), inset 0 1px 0 #fff;
+    }
+    /* Linien: jede Zelle zeichnet rechts und unten eine Linie; die äußeren werden abgeschnitten */
+    .grid { display: grid; gap: 0; margin: 0 -1px -1px 0; }
+    .btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      box-sizing: border-box; padding: 8px; min-width: 0; cursor: pointer;
+      box-shadow: inset -1px -1px 0 var(--pz-line);
+      -webkit-tap-highlight-color: transparent; transition: background .15s;
+    }
+    @media (hover: hover) { .btn:hover { background: rgba(255, 255, 255, 0.035); } }
+    .btn:active { background: rgba(0, 0, 0, 0.18); }
+    .btn ha-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-text)); }
+    .btn .nm { font-size: 16px; font-weight: 500; color: var(--bt, var(--pz-text)); text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    /* horizontaler Trenner über die ganze Breite */
+    .spacer {
+      grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+      min-height: 14px; padding: 0 14px; background: var(--pz-inset-bg);
+      box-shadow: inset 0 1px 0 var(--pz-line), inset 0 -1px 0 var(--pz-line), inset 0 3px 6px rgba(0, 0, 0, 0.25);
+      font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pz-muted);
+    }
+    .spacer.titled { min-height: 30px; }
+    .empty { padding: 24px; text-align: center; color: var(--pz-muted); }
+  `;
+
+  class GlassGridCard extends HTMLElement {
+    static getConfigElement() { return document.createElement(`${CARD}-editor`); }
+    static getStubConfig() {
+      return { ...DEFAULTS, items: [
+        { type: "button", name: "Wohnzimmer", icon: "mdi:sofa", navigation_path: "" },
+        { type: "button", name: "Schlafzimmer", icon: "mdi:bed", navigation_path: "" },
+      ] };
+    }
+
+    setConfig(config) {
+      if (!config) throw new Error("Invalid configuration");
+      this._config = { ...DEFAULTS, ...config, items: Array.isArray(config.items) ? config.items : [] };
+      this._last = null;
+      this._render();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      const ents = this._config.items.map((i) => i.entity).filter(Boolean);
+      const key = [hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.user?.id, ...ents.map((e) => hass.states[e]?.state)].join("|");
+      if (key !== this._last) { this._last = key; this._render(); }
+    }
+
+    getCardSize() {
+      const n = (this._config?.items || []).filter((i) => i.type !== "spacer").length;
+      return Math.max(1, Math.ceil(n / (Number(this._config?.columns) || 2)) * 2);
+    }
+    getGridOptions() { return { columns: 12, rows: "auto", min_columns: 3 }; }
+
+    _render() {
+      if (!this._config || !this._hass) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      const c = this._config;
+      const cols = Math.max(1, Math.min(8, Number(c.columns) || 2));
+      const h = Math.max(40, Number(c.button_height) || 100);
+      const items = c.items.filter((i) => visible(i, this._hass));
+      const body = items.map((it) => {
+        const idx = c.items.indexOf(it);
+        if (it.type === "spacer") {
+          return `<div class="spacer${it.title ? " titled" : ""}">${esc(it.title || "")}</div>`;
+        }
+        const col = colorFor(it, c, this._hass);
+        const style = `height:${h}px;--pb-icon:${Math.max(16, Number(c.icon_size) || 56)}px;${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
+        return `<div class="btn" data-i="${idx}" style="${esc(style)}" title="${esc(it.name || "")}">
+            ${it.icon ? `<ha-icon icon="${esc(it.icon)}"></ha-icon>` : ""}
+            ${it.name ? `<div class="nm">${esc(it.name)}</div>` : ""}
+          </div>`;
+      }).join("");
+      const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
+      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
+      this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card class="${cls}" style="${r}">${
+        items.length ? `<div class="grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${body}</div>`
+          : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
+      }</ha-card>`;
+      this.shadowRoot.querySelectorAll(".btn").forEach((el) => el.addEventListener("click", () => this._tap(c.items[Number(el.dataset.i)])));
+    }
+
+    _tap(it) {
+      if (!it) return;
+      if (it.entity && !it.navigation_path) {
+        this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: it.entity }, bubbles: true, composed: true }));
+        return;
+      }
+      const path = it.navigation_path;
+      if (!path) return;
+      if (/^https?:\/\//.test(path)) { window.open(path, "_blank", "noopener"); return; }
+      history.pushState(null, "", path);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false }, bubbles: true, composed: true }));
+    }
+  }
+
+  /* ---------- Grafischer Editor ---------- */
+  const EL = {
+    de: {
+      columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
+      night_color: "Farbe nachts (Sonne unter Horizont, leer = aus)",
+      name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
+      entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
+      users: "Nur für diese Benutzer sichtbar (leer = alle)", title: "Titel (optional)",
+      items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
+      spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
+      styles: [["auto", "Automatisch (hell/dunkel wie HA)"], ["dark", "Dunkel"], ["light", "Hell"]],
+    },
+    en: {
+      columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
+      night_color: "Night color (sun below horizon, empty = off)",
+      name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
+      entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
+      users: "Only visible for these users (empty = everyone)", title: "Title (optional)",
+      items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
+      spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
+      styles: [["auto", "Auto (light/dark like HA)"], ["dark", "Dark"], ["light", "Light"]],
+    },
+  };
+
+  class GlassGridCardEditor extends HTMLElement {
+    setConfig(config) {
+      this._config = { ...DEFAULTS, ...config, items: Array.isArray(config.items) ? config.items : [] };
+      this._render();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this.shadowRoot?.querySelectorAll("ha-form").forEach((f) => { f.hass = hass; });
+      if (!this._users && hass?.user?.is_admin) {
+        this._users = [];
+        hass.callWS({ type: "config/auth/list" }).then((list) => {
+          this._users = list.filter((u) => !u.system_generated && u.is_active !== false).map((u) => ({ value: u.id, label: u.name }));
+          this._built = false;
+          this._render();
+        }).catch(() => {});
+      }
+      if (!this._built) this._render();
+    }
+
+    get _l() { return isDe(this._hass) ? EL.de : EL.en; }
+
+    _mainSchema() {
+      const l = this._l;
+      return [
+        { type: "grid", name: "", schema: [
+          { name: "columns", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
+          { name: "button_height", selector: { number: { min: 40, max: 300, step: 1, mode: "box" } } },
+        ] },
+        { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
+        { type: "grid", name: "", schema: [
+          { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
+          { name: "night_color", selector: { text: {} } },
+        ] },
+        { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
+      ];
+    }
+
+    _itemSchema(it) {
+      if (it.type === "spacer") return [{ name: "title", selector: { text: {} } }];
+      const users = [...(this._users || [])];
+      (it.users || []).forEach((id) => { if (!users.some((u) => u.value === id)) users.push({ value: id, label: id }); });
+      return [
+        { type: "grid", name: "", schema: [
+          { name: "name", selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ] },
+        { name: "navigation_path", selector: { navigation: {} } },
+        { name: "entity", selector: { entity: {} } },
+        { name: "users", selector: { select: { multiple: true, mode: "list", options: users } } },
+      ];
+    }
+
+    _form(schema, data, onChange) {
+      const f = document.createElement("ha-form");
+      f.hass = this._hass;
+      f.schema = schema;
+      f.data = data;
+      f.computeLabel = (s) => this._l[s.name] ?? s.name;
+      f.addEventListener("value-changed", (e) => { e.stopPropagation(); onChange(e.detail.value); });
+      return f;
+    }
+
+    _label(it) {
+      return it.type === "spacer" ? `— ${this._l.spacer}${it.title ? `: ${it.title}` : ""} —` : (it.name || it.navigation_path || "…");
+    }
+
+    _render() {
+      if (!this._config || !this._hass) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      const items = this._config.items;
+      // Formulare behalten, solange sich nur Werte ändern (sonst springt der Fokus beim Tippen)
+      if (this._built && this._sig === items.map((i) => i.type || "button").join(",")) {
+        this._main.data = this._config;
+        this._forms.forEach((f, i) => { f.data = items[i]; });
+        return;
+      }
+      this._built = true;
+      this._sig = items.map((i) => i.type || "button").join(",");
+      const l = this._l;
+      const root = this.shadowRoot;
+      root.innerHTML = `<style>
+        .items { margin-top: 20px; }
+        .head { font-weight: 500; margin-bottom: 4px; }
+        .hint { color: var(--secondary-text-color); font-size: 12px; margin-bottom: 8px; }
+        .it { border: 1px solid var(--divider-color); border-radius: 12px; margin-bottom: 8px; }
+        .it.spacer { border-style: dashed; }
+        .bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; }
+        .bar ha-icon.pv { --mdc-icon-size: 22px; }
+        .bar .sp { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .body { padding: 0 10px 10px; display: none; }
+        .it.open .body { display: block; }
+        button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color); padding: 6px 12px; }
+        button[disabled] { opacity: .35; cursor: default; }
+        button.ib { padding: 2px 6px; line-height: 0; }
+        button.ib ha-icon { --mdc-icon-size: 18px; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      </style><div class="main"></div><div class="items"><div class="head">${esc(l.items)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
+      <div class="actions"><button class="add">${esc(l.add)}</button><button class="add-sp">${esc(l.add_spacer)}</button></div></div>`;
+
+      this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, items: this._config.items }));
+      root.querySelector(".main").appendChild(this._main);
+
+      const list = root.querySelector(".list");
+      this._open = this._open ?? -1;
+      this._forms = items.map((it, i) => {
+        const box = document.createElement("div");
+        box.className = `it${it.type === "spacer" ? " spacer" : ""}${this._open === i ? " open" : ""}`;
+        box.innerHTML = `<div class="bar">${it.type === "spacer" ? '<ha-icon class="pv" icon="mdi:minus"></ha-icon>' : `<ha-icon class="pv" icon="${esc(it.icon || "mdi:gesture-tap-button")}"></ha-icon>`}
+          <span class="sp">${esc(this._label(it))}</span>
+          <button class="ib" data-a="up" ${i === 0 ? "disabled" : ""}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+          <button class="ib" data-a="down" ${i === items.length - 1 ? "disabled" : ""}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+          <button class="ib" data-a="del"><ha-icon icon="mdi:delete-outline"></ha-icon></button></div><div class="body"></div>`;
+        box.querySelector(".bar").addEventListener("click", (e) => {
+          if (e.target.closest("button")) return;
+          this._open = this._open === i ? -1 : i;
+          this.shadowRoot.querySelectorAll(".it").forEach((el, j) => el.classList.toggle("open", j === this._open));
+        });
+        box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this._move(i, b.dataset.a)));
+        const f = this._form(this._itemSchema(it), it, (v) => {
+          const next = this._config.items.map((x, j) => (j === i ? { ...v, type: it.type || "button" } : x));
+          const pv = box.querySelector(".pv");
+          if (it.type !== "spacer") pv.setAttribute("icon", v.icon || "mdi:gesture-tap-button");
+          box.querySelector(".sp").textContent = this._label({ ...v, type: it.type });
+          this._update({ ...this._config, items: next });
+        });
+        box.querySelector(".body").appendChild(f);
+        list.appendChild(box);
+        return f;
+      });
+      root.querySelector(".add").addEventListener("click", () => {
+        this._open = items.length;
+        this._built = false;
+        this._update({ ...this._config, items: [...items, { type: "button", name: "", icon: "mdi:gesture-tap-button", navigation_path: "" }] });
+      });
+      root.querySelector(".add-sp").addEventListener("click", () => {
+        this._built = false;
+        this._update({ ...this._config, items: [...items, { type: "spacer" }] });
+      });
+    }
+
+    _move(i, a) {
+      const items = [...this._config.items];
+      if (a === "del") { items.splice(i, 1); this._open = -1; }
+      else {
+        const j = a === "up" ? i - 1 : i + 1;
+        if (j < 0 || j >= items.length) return;
+        [items[i], items[j]] = [items[j], items[i]];
+        if (this._open === i) this._open = j; else if (this._open === j) this._open = i;
+      }
+      this._built = false; // Reihenfolge geändert → neu aufbauen
+      this._update({ ...this._config, items });
+    }
+
+    _update(config) {
+      this._config = config;
+      this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      this._render();
+    }
+  }
+
+  if (!customElements.get(CARD)) customElements.define(CARD, GlassGridCard);
+  if (!customElements.get(`${CARD}-editor`)) customElements.define(`${CARD}-editor`, GlassGridCardEditor);
+  window.customCards = window.customCards || [];
+  if (!window.customCards.some((c) => c.type === CARD)) {
+    window.customCards.push({
+      type: CARD, name: "Glass Grid", preview: true,
+      description: "Navigations-Buttons in einer Karte im Glas-Look, mit Linien und Trennern",
+    });
+  }
+  console.info(`%c GLASS-GRID %c ${VERSION} `, "background:#38bdf8;color:#082f49;border-radius:3px 0 0 3px", "background:#1e2024;color:#7dd3fc;border-radius:0 3px 3px 0");
+})();

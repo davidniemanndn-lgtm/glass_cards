@@ -2,6 +2,18 @@
   "config": {
     "step": {
       "user": {
+        "title": "Glass Cards",
+        "description": "What do you want to set up? The cards Glass Glance and Glass Grid are available on all dashboards after any setup.",
+        "menu_options": {
+          "cards": "Cards only",
+          "waste": "Waste pickup source (for Glass Glance)"
+        }
+      },
+      "cards": {
+        "title": "Cards only",
+        "description": "Provides Glass Glance and Glass Grid for all dashboards. Nothing to configure."
+      },
+      "waste": {
         "title": "Add waste pickup",
         "description": "Pick the sensor or calendar of Waste Collection Schedule. For a sensor, the dates must be visible as attributes (details_format: upcoming).",
         "data": {
@@ -16,7 +28,7 @@
       }
     },
     "abort": {
-      "already_configured": "This source is already set up."
+      "already_configured": "This is already set up."
     }
   },
   "options": {

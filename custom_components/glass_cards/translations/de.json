@@ -2,6 +2,18 @@
   "config": {
     "step": {
       "user": {
+        "title": "Glass Cards",
+        "description": "Was möchtest du einrichten? Die Karten Glass Glance und Glass Grid stehen nach jeder Einrichtung in allen Dashboards bereit.",
+        "menu_options": {
+          "cards": "Nur die Karten",
+          "waste": "Müllabfuhr-Quelle (für Glass Glance)"
+        }
+      },
+      "cards": {
+        "title": "Nur die Karten",
+        "description": "Stellt Glass Glance und Glass Grid für alle Dashboards bereit. Es gibt nichts einzustellen."
+      },
+      "waste": {
         "title": "Müllabfuhr hinzufügen",
         "description": "Wähle den Sensor oder Kalender von Waste Collection Schedule. Beim Sensor sollten die Termine als Attribute sichtbar sein (details_format: upcoming).",
         "data": {
@@ -16,7 +28,7 @@
       }
     },
     "abort": {
-      "already_configured": "Diese Quelle ist schon eingerichtet."
+      "already_configured": "Das ist schon eingerichtet."
     }
   },
   "options": {

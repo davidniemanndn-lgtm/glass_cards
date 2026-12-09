@@ -1,67 +1,70 @@
-# Waste Pickup
+# Glass Cards
 
-A small Home Assistant integration with its own dashboard card that shows **the weather and the next waste pickups in one card**, in the "Prism" look (glass + soft neumorphism) used by my other cards.
+Two Home Assistant dashboard cards in a calm **glass look** (soft gradient, hairline border, soft shadow), installed together as one integration:
 
-![type](https://img.shields.io/badge/HACS-Custom-orange) ![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/waste_pickup)
+| Card | Type | What it shows |
+| --- | --- | --- |
+| **Glass Glance** | `custom:glass-glance-card` | Clock, weather and the next waste pickups at a glance |
+| **Glass Grid** | `custom:glass-grid-card` | Navigation buttons in one shared card, separated by hairlines, with horizontal spacers |
 
-- **Top:** optional clock (seconds optional), next to it the current weather (condition, location, temperature, humidity). Tap opens the weather details.
-- **Below:** the next pickup in large type with its own icon and color, e.g. *"Altpapier in 5 Tagen"* (today / tomorrow / in two days / in N days), and the next few pickups within a time window (default 14 days) in a row below it (or next to it), each with its own icon and color, optionally with its name.
+![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/glass_cards)
+
+Both cards have a full graphical editor and are loaded on every dashboard by the integration, so no dashboard resource is needed.
+
+## Installation
+
+### HACS (custom repository)
+1. HACS → ⋮ → *Custom repositories* → add `https://github.com/davidniemanndn-lgtm/glass_cards`, type *Integration*.
+2. Install **Glass Cards** and restart Home Assistant.
+3. *Settings → Devices & services → Add integration → Glass Cards* and choose
+   - **Cards only** – just provides both cards, or
+   - **Waste pickup source** – additionally creates the sensor used by Glass Glance (see below). Either choice makes both cards available.
+
+### Manual
+Copy `custom_components/glass_cards` to `/config/custom_components/`, restart, then add the integration.
+
+---
+
+## Glass Glance
+
+- **Top:** optional clock (seconds optional), next to it the current weather (condition, location, temperature, humidity) with the original Home Assistant weather icons. Tap opens the weather details. Without weather, the clock is centered.
+- **Below:** the next waste pickup in large type with its own icon and color, e.g. *"Altpapier in 5 Tagen"* (today / tomorrow / in two days / in N days), optionally followed by the date as *(DD.MM.YYYY)*, and the next few pickups as a row below (or to the right), each with its own icon and color.
 - Clock, weather and waste can each be shown or hidden; the waste part can be limited to selected users.
-- Fully configurable in the graphical card editor, including the mapping of waste types to icons and colors.
+- The mapping of waste types to icons and colors is configurable in the editor.
 
-The data comes from the [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule) integration, which must already be set up.
+### Data source: Waste Collection Schedule
 
-## What the integration does
-
-The integration reads a **sensor or calendar** of Waste Collection Schedule and creates exactly one entity:
+The waste data comes from [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule), which must already be set up. Add a *Waste pickup source* in Glass Cards and pick its **sensor or calendar**. This creates one entity:
 
 | Entity | State | Attributes |
 | --- | --- | --- |
 | `sensor.<name>_next_pickup` ("Nächste Leerung") | type of the next pickup, e.g. `Altpapier` | `date`, `days`, `text` (e.g. "Altpapier in 5 Tagen"), `upcoming` (list of all pickups in the look-ahead with `date`, `days`, `type`, `text`) |
 
-The day count is recalculated right after midnight. Several types on the same day (e.g. `"Altpapier, Bioabfall"`) are split into separate pickups. Use the option *Ignore (keywords)* to drop entries such as bulk containers when you use the calendar as source. No helpers or templates are needed.
-
-It also serves the card and loads it on every dashboard automatically, so no dashboard resource is required.
-
-## Installation
-
-### HACS (custom repository)
-1. HACS → ⋮ → *Custom repositories* → add `https://github.com/davidniemanndn-lgtm/waste_pickup`, type *Integration*.
-2. Install **Waste Pickup** and restart Home Assistant.
-3. *Settings → Devices & services → Add integration → Waste Pickup*, then pick the Waste Collection Schedule sensor (or calendar).
-
-### Manual
-Copy `custom_components/waste_pickup` to `/config/custom_components/` and restart.
-
-> For a Waste Collection Schedule **sensor**, the dates must be visible as attributes (`details_format: upcoming`, the default).
-
-## Card
-
-Add the card **Waste Pickup** from the card picker, or in YAML:
+The day count is recalculated right after midnight. Several types on the same day (e.g. `"Altpapier, Bioabfall"`) are split into separate pickups. Use the option *Ignore (keywords)* to drop entries such as bulk containers when you use the calendar as source. For a Waste Collection Schedule **sensor**, the dates must be visible as attributes (`details_format: upcoming`, the default). The card can also read such a sensor directly.
 
 ```yaml
-type: custom:waste-pickup-card
-weather_entity: weather.home
-entity: sensor.waste_next_pickup
+type: custom:glass-glance-card
 show_clock: true          # clock left of the weather
 clock_seconds: true
 show_weather: true
+weather_entity: weather.home
 show_waste: true
-waste_users: []          # user IDs; empty = everyone
-days: 14                 # window for the small list
-count: 3                 # number of further pickups
-more_position: below     # below | side
-more_names: false        # show type names next to the icons
-show_date: true          # date as (DD.MM.YYYY) after "in N days"
-card_style: prism_auto   # prism | prism_light | prism_auto
+entity: sensor.waste_next_pickup
+waste_users: []           # user IDs; empty = everyone
+days: 14                  # window for the further pickups
+count: 3                  # number of further pickups
+more_position: below      # below | side
+more_names: false         # show type names next to the icons
+show_date: true           # date as (DD.MM.YYYY) after "in N days"
+card_style: prism_auto    # prism_auto (auto) | prism (dark) | prism_light (light)
 radius: 12
-height: 0                # minimum height in px, 0 = auto
+height: 0                 # minimum height in px, 0 = auto
 types:
   - match: papier, paper
     icon: mdi:package-variant
     color: blue
   - match: gelb, verpackung, wertstoff, recycl
-    name: Gelbe Tonne     # optional display name
+    name: Gelbe Tonne      # optional display name
     icon: mdi:recycle
     color: amber
   - match: bio, organic
@@ -72,11 +75,9 @@ types:
     color: grey
 ```
 
-`match` is a comma separated list of keywords (case-insensitive); the first matching row wins. `color` accepts the Home Assistant color names (blue, amber, green, grey, red, …) or any CSS color. The card can also read a Waste Collection Schedule sensor directly.
+`match` is a comma separated list of keywords (case-insensitive); the first matching row wins. `color` accepts the Home Assistant color names (blue, amber, green, grey, red, …) or any CSS color.
 
-### Colors via card_mod
-
-The text and icon colors can be overridden with CSS variables, e.g. for an orange evening look:
+Colors can be overridden with card_mod, e.g. for an orange evening look:
 
 ```yaml
 card_mod:
@@ -91,6 +92,49 @@ card_mod:
 ```
 
 Also available: `--wp-clock-muted`, `--wp-weather-muted` and `--wp-muted` for the secondary text.
+
+---
+
+## Glass Grid
+
+- All buttons in **one** card, separated by subtle lines instead of single tiles.
+- **Horizontal spacers** (optionally with a title) to group buttons.
+- Graphical editor: add, edit, **move (arrows)** and delete buttons and spacers.
+- Per button: name, icon, target (dashboard path or https link), optional entity, visibility for selected users.
+- Night color: icons and names switch to a color of your choice (default `darkorange`) while the sun is below the horizon.
+- An `alarm_control_panel` entity colors its button: green when armed, red when triggered.
+
+```yaml
+type: custom:glass-grid-card
+columns: 2
+button_height: 100
+icon_size: 56
+radius: 12
+card_style: auto              # auto | dark | light
+night_color: darkorange       # empty = off
+items:
+  - name: Living room
+    icon: mdi:sofa
+    navigation_path: /dashboard-living/0
+  - name: Alarm
+    icon: mdi:shield
+    entity: alarm_control_panel.home
+    navigation_path: /alarm/0
+  - type: spacer
+    title: Tools              # optional
+  - name: Tools
+    icon: mdi:tools
+    navigation_path: /dashboard-tools/0
+    users: [<user id>]        # only visible for these users
+```
+
+A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
+
+---
+
+## History
+
+This repository was called `waste_pickup` up to release 2026.12.7 (domain `waste_pickup`, card `custom:waste-pickup-card`). From 2026.12.8 on it is **Glass Cards** (domain `glass_cards`). To move over: remove the old *Waste Pickup* integration, install Glass Cards, add a waste pickup source again and change the card type to `custom:glass-glance-card`.
 
 ## License
 
