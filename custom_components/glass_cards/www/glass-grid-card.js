@@ -4,10 +4,10 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.11";
+  const VERSION = "2026.12.12";
   const CARD = "glass-grid-card";
 
-  const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: [255, 140, 0] };
+  const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
   const toCss = (c) => (Array.isArray(c) ? `rgb(${c.join(",")})` : c);
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -75,6 +75,46 @@
       at(e); card.classList.add("lit");
       if (e.pointerType !== "mouse") { clearTimeout(card._glassT); card._glassT = setTimeout(() => card.classList.remove("lit"), 700); }
     });
+  };
+
+  // Farbwahl im Editor: Farbfeld (öffnet die Farbpalette) plus Hex-Wert zum Kopieren in andere Karten
+  const toHex = (v) => {
+    if (Array.isArray(v)) return `#${v.slice(0, 3).map((n) => Math.max(0, Math.min(255, Number(n) || 0)).toString(16).padStart(2, "0")).join("")}`;
+    if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase();
+    if (typeof v === "string" && /^#[0-9a-f]{3}$/i.test(v)) return `#${v.slice(1).split("").map((x) => x + x).join("")}`.toLowerCase();
+    return "#ff8c00";
+  };
+  const colorRow = (label, value, onChange) => {
+    const row = document.createElement("div");
+    row.className = "crow";
+    row.innerHTML = `<style>
+        .crow { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; }
+        .crow .cl { flex: 1; font-size: 14px; color: var(--primary-text-color); }
+        .crow input[type=color] { width: 52px; height: 36px; padding: 0; border: 1px solid var(--divider-color); border-radius: 10px; background: none; cursor: pointer; }
+        .crow input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; }
+        .crow input[type=color]::-webkit-color-swatch { border: none; border-radius: 7px; }
+        .crow input[type=color]::-moz-color-swatch { border: none; border-radius: 7px; }
+        .crow input.hex { width: 96px; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--divider-color); border-radius: 10px;
+          background: var(--card-background-color); color: var(--primary-text-color); font-family: var(--code-font-family, monospace); font-size: 14px; }
+        .crow input.hex.bad { border-color: var(--error-color, #db4437); }
+      </style><span class="cl"></span><input type="color" title="Farbe wählen"><input type="text" class="hex" maxlength="7" spellcheck="false" title="Hex-Wert, z. B. #ff8c00">`;
+    row.querySelector(".cl").textContent = label;
+    const pick = row.querySelector("input[type=color]");
+    const hex = row.querySelector("input.hex");
+    row.setValue = (v) => {
+      const h = toHex(v);
+      pick.value = h;
+      if (row.getRootNode().activeElement !== hex) { hex.value = h; hex.classList.remove("bad"); }
+    };
+    pick.addEventListener("input", () => { hex.value = pick.value; hex.classList.remove("bad"); onChange(pick.value); });
+    hex.addEventListener("input", () => {
+      let v = hex.value.trim();
+      if (v && v[0] !== "#") v = `#${v}`;
+      if (/^#[0-9a-f]{6}$/i.test(v)) { hex.classList.remove("bad"); pick.value = v.toLowerCase(); onChange(v.toLowerCase()); }
+      else hex.classList.add("bad");
+    });
+    row.setValue(value);
+    return row;
   };
 
   const CSS = `
@@ -223,7 +263,7 @@
   const EL = {
     de: {
       columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe",
+      night_title: "Nachtfarbe (bei Sonnenuntergang)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
       users: "Nur für diese Benutzer sichtbar (leer = alle)", title: "Titel (optional)",
@@ -233,7 +273,7 @@
     },
     en: {
       columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_mode: "Tint after sunset", night_color: "Night color",
+      night_title: "Night color (after sunset)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
       users: "Only visible for these users (empty = everyone)", title: "Title (optional)",
@@ -276,10 +316,6 @@
           { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
           { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
         ] },
-        { type: "grid", name: "", schema: [
-          { name: "night_mode", selector: { boolean: {} } },
-          { name: "night_color", selector: { color_rgb: {} } },
-        ] },
         { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
       ];
     }
@@ -319,6 +355,8 @@
       const items = this._config.items;
       // Formulare behalten, solange sich nur Werte ändern (sonst springt der Fokus beim Tippen)
       if (this._built && this._sig === items.map((i) => i.type || "button").join(",")) {
+        this._night.data = this._config;
+        this._color.setValue(this._config.night_color);
         this._main.data = this._config;
         this._forms.forEach((f, i) => { f.data = items[i]; });
         return;
@@ -343,11 +381,15 @@
         button.ib { padding: 2px 6px; line-height: 0; }
         button.ib ha-icon { --mdc-icon-size: 18px; }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-      </style><div class="main"></div><div class="items"><div class="head">${esc(l.items)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
+        .nightbox { margin-top: 16px; border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; }
+      </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.night_title)}</div><div class="nf"></div></div><div class="items"><div class="head">${esc(l.items)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
       <div class="actions"><button class="add">${esc(l.add)}</button><button class="add-sp">${esc(l.add_spacer)}</button></div></div>`;
 
       this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, items: this._config.items }));
       root.querySelector(".main").appendChild(this._main);
+      this._night = this._form([{ name: "night_mode", selector: { boolean: {} } }], this._config, (v) => this._update({ ...this._config, ...v }));
+      this._color = colorRow(l.night_color, this._config.night_color, (v) => this._update({ ...this._config, night_color: v }));
+      root.querySelector(".nf").append(this._night, this._color);
 
       const list = root.querySelector(".list");
       this._open = this._open ?? -1;
@@ -409,11 +451,118 @@
 
   if (!customElements.get(CARD)) customElements.define(CARD, GlassGridCard);
   if (!customElements.get(`${CARD}-editor`)) customElements.define(`${CARD}-editor`, GlassGridCardEditor);
+
+  /* ---------- Glass Button: einzelner Button als eigene Karte, Breite im Tab „Layout“ einstellbar ---------- */
+  const BTN = "glass-button-card";
+
+  class GlassButtonCard extends GlassGridCard {
+    static getConfigElement() { return document.createElement(`${BTN}-editor`); }
+    static getStubConfig() { return { ...DEFAULTS, name: "Zuhause", icon: "mdi:home", navigation_path: "" }; }
+
+    setConfig(config) {
+      if (!config) throw new Error("Invalid configuration");
+      super.setConfig({
+        ...DEFAULTS, ...config, columns: 1,
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "" }],
+      });
+    }
+
+    getCardSize() { return 2; }
+    // Standard halbe Breite; schmaler als 3 von 12 Spalten sieht der Button nicht mehr gut aus
+    getGridOptions() { return { columns: 6, rows: "auto", min_columns: 3, max_columns: 12 }; }
+  }
+
+  class GlassButtonCardEditor extends HTMLElement {
+    setConfig(config) {
+      const { items, columns, ...rest } = config || {};
+      this._config = { ...DEFAULTS, ...rest };
+      delete this._config.columns;
+      this._render();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this.shadowRoot?.querySelectorAll("ha-form").forEach((f) => { f.hass = hass; });
+      if (!this._built) this._render();
+    }
+
+    get _l() { return isDe(this._hass) ? EL.de : EL.en; }
+
+    _schema() {
+      const l = this._l;
+      return [
+        { type: "grid", name: "", schema: [
+          { name: "name", selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ] },
+        { name: "navigation_path", selector: { navigation: {} } },
+        { name: "entity", selector: { entity: {} } },
+        { type: "grid", name: "", schema: [
+          { name: "button_height", selector: { number: { min: 40, max: 300, step: 1, mode: "box" } } },
+          { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
+        ] },
+        { type: "grid", name: "", schema: [
+          { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
+          { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
+        ] },
+      ];
+    }
+
+    _form(schema, onChange) {
+      const f = document.createElement("ha-form");
+      f.hass = this._hass;
+      f.schema = schema;
+      f.data = this._config;
+      f.computeLabel = (s) => this._l[s.name] ?? s.name;
+      f.addEventListener("value-changed", (e) => { e.stopPropagation(); onChange(e.detail.value); });
+      return f;
+    }
+
+    _render() {
+      if (!this._config || !this._hass) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      if (this._built) {
+        this._main.data = this._config;
+        this._night.data = this._config;
+        this._color.setValue(this._config.night_color);
+        return;
+      }
+      this._built = true;
+      const l = this._l;
+      this.shadowRoot.innerHTML = `<style>
+          .head { font-weight: 500; margin-bottom: 4px; }
+          .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 12px; }
+          .nightbox { margin-top: 16px; border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; }
+        </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.night_title)}</div><div class="nf"></div></div>
+        <div class="hint">${esc(l.width_hint)}</div>`;
+      this._main = this._form(this._schema(), (v) => this._update({ ...this._config, ...v }));
+      this._night = this._form([{ name: "night_mode", selector: { boolean: {} } }], (v) => this._update({ ...this._config, ...v }));
+      this._color = colorRow(l.night_color, this._config.night_color, (v) => this._update({ ...this._config, night_color: v }));
+      this.shadowRoot.querySelector(".main").appendChild(this._main);
+      this.shadowRoot.querySelector(".nf").append(this._night, this._color);
+    }
+
+    _update(config) {
+      this._config = config;
+      this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      this._render();
+    }
+  }
+
+  if (!customElements.get(BTN)) customElements.define(BTN, GlassButtonCard);
+  if (!customElements.get(`${BTN}-editor`)) customElements.define(`${BTN}-editor`, GlassButtonCardEditor);
+
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === CARD)) {
     window.customCards.push({
       type: CARD, name: "Glass Grid", preview: true,
       description: "Navigations-Buttons in einer Karte im Glas-Look, mit Linien und Trennern",
+    });
+  }
+  if (!window.customCards.some((c) => c.type === BTN)) {
+    window.customCards.push({
+      type: BTN, name: "Glass Button", preview: true,
+      description: "Einzelner Button im Glas-Look, Breite im Tab Layout einstellbar",
     });
   }
   console.info(`%c GLASS-GRID %c ${VERSION} `, "background:#38bdf8;color:#082f49;border-radius:3px 0 0 3px", "background:#1e2024;color:#7dd3fc;border-radius:0 3px 3px 0");

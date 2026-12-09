@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.11";
+  const VERSION = "2026.12.12";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -19,7 +19,7 @@
   const FALLBACK = { icon: "mdi:trash-can", color: "grey" };
 
   const DEFAULTS = {
-    show_clock: false, clock_seconds: true, night_mode: false, night_color: [255, 140, 0], show_weather: true, show_waste: true, days: 14, count: 3,
+    show_clock: false, clock_seconds: true, night_mode: false, night_color: "#ff8c00", show_weather: true, show_waste: true, days: 14, count: 3,
     card_style: "prism_auto", height: 0, radius: 12, show_date: true, more_position: "below", more_names: false,
   };
 
@@ -216,6 +216,46 @@
       at(e); card.classList.add("lit");
       if (e.pointerType !== "mouse") { clearTimeout(card._glassT); card._glassT = setTimeout(() => card.classList.remove("lit"), 700); }
     });
+  };
+
+  // Farbwahl im Editor: Farbfeld (öffnet die Farbpalette) plus Hex-Wert zum Kopieren in andere Karten
+  const toHex = (v) => {
+    if (Array.isArray(v)) return `#${v.slice(0, 3).map((n) => Math.max(0, Math.min(255, Number(n) || 0)).toString(16).padStart(2, "0")).join("")}`;
+    if (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase();
+    if (typeof v === "string" && /^#[0-9a-f]{3}$/i.test(v)) return `#${v.slice(1).split("").map((x) => x + x).join("")}`.toLowerCase();
+    return "#ff8c00";
+  };
+  const colorRow = (label, value, onChange) => {
+    const row = document.createElement("div");
+    row.className = "crow";
+    row.innerHTML = `<style>
+        .crow { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; }
+        .crow .cl { flex: 1; font-size: 14px; color: var(--primary-text-color); }
+        .crow input[type=color] { width: 52px; height: 36px; padding: 0; border: 1px solid var(--divider-color); border-radius: 10px; background: none; cursor: pointer; }
+        .crow input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; }
+        .crow input[type=color]::-webkit-color-swatch { border: none; border-radius: 7px; }
+        .crow input[type=color]::-moz-color-swatch { border: none; border-radius: 7px; }
+        .crow input.hex { width: 96px; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--divider-color); border-radius: 10px;
+          background: var(--card-background-color); color: var(--primary-text-color); font-family: var(--code-font-family, monospace); font-size: 14px; }
+        .crow input.hex.bad { border-color: var(--error-color, #db4437); }
+      </style><span class="cl"></span><input type="color" title="Farbe wählen"><input type="text" class="hex" maxlength="7" spellcheck="false" title="Hex-Wert, z. B. #ff8c00">`;
+    row.querySelector(".cl").textContent = label;
+    const pick = row.querySelector("input[type=color]");
+    const hex = row.querySelector("input.hex");
+    row.setValue = (v) => {
+      const h = toHex(v);
+      pick.value = h;
+      if (row.getRootNode().activeElement !== hex) { hex.value = h; hex.classList.remove("bad"); }
+    };
+    pick.addEventListener("input", () => { hex.value = pick.value; hex.classList.remove("bad"); onChange(pick.value); });
+    hex.addEventListener("input", () => {
+      let v = hex.value.trim();
+      if (v && v[0] !== "#") v = `#${v}`;
+      if (/^#[0-9a-f]{6}$/i.test(v)) { hex.classList.remove("bad"); pick.value = v.toLowerCase(); onChange(v.toLowerCase()); }
+      else hex.classList.add("bad");
+    });
+    row.setValue(value);
+    return row;
   };
 
   const CSS = `
@@ -511,7 +551,7 @@
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Farbe", night_alarm: "Uhr und Müll nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
+      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", night_alarm: "Uhr und Müll nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
@@ -523,7 +563,7 @@
       styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
-      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", night_mode: "Tint after sunset", night_color: "Color", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
+      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
@@ -582,11 +622,6 @@
           { name: "more_position", selector: { select: { mode: "dropdown", options: l.pos.map(([value, label]) => ({ value, label })) } } },
           { name: "more_names", selector: { boolean: {} } },
         ] },
-        { type: "expandable", name: "", title: l.sec_night, flatten: true, schema: [
-          { name: "night_mode", selector: { boolean: {} } },
-          { name: "night_color", selector: { color_rgb: {} } },
-          { name: "night_alarm", selector: { entity: { domain: "alarm_control_panel" } } },
-        ] },
         { type: "expandable", name: "", title: l.sec_look, flatten: true, schema: [
           { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
           { type: "grid", name: "", schema: [
@@ -594,6 +629,13 @@
             { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
           ] },
         ] },
+      ];
+    }
+
+    _nightSchema() {
+      return [
+        { name: "night_mode", selector: { boolean: {} } },
+        { name: "night_alarm", selector: { entity: { domain: "alarm_control_panel" } } },
       ];
     }
 
@@ -625,6 +667,8 @@
       // Formulare behalten, solange sich nur Werte ändern (sonst springt der Fokus beim Tippen)
       if (this._built && this._rows === types.length) {
         this._main.data = this._config;
+        this._night.data = this._config;
+        this._color.setValue(this._config.night_color);
         this._typeForms.forEach((f, i) => { f.data = types[i]; });
         return;
       }
@@ -645,11 +689,15 @@
         button.ib { padding: 2px 6px; line-height: 0; }
         button.ib ha-icon { --mdc-icon-size: 18px; }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-      </style><div class="main"></div><div class="types"><div class="head">${esc(l.types)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
+        .nightbox { margin-top: 16px; border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; }
+      </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.sec_night)}</div><div class="nf"></div></div><div class="types"><div class="head">${esc(l.types)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
       <div class="actions"><button class="add"><ha-icon icon="mdi:plus" style="--mdc-icon-size:18px"></ha-icon> ${esc(l.add)}</button><button class="reset">${esc(l.reset)}</button></div></div>`;
 
       this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, types: this._config.types }));
       root.querySelector(".main").appendChild(this._main);
+      this._night = this._form(this._nightSchema(), this._config, (v) => this._update({ ...this._config, ...v }));
+      this._color = colorRow(l.night_color, this._config.night_color, (v) => this._update({ ...this._config, night_color: v }));
+      root.querySelector(".nf").append(this._night, this._color);
 
       const list = root.querySelector(".list");
       this._typeForms = types.map((tp, i) => {

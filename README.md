@@ -1,15 +1,16 @@
 # Glass Cards
 
-Two Home Assistant dashboard cards in a **glass look** (translucent surface, light-catching hairline rim and a soft highlight that follows the pointer), installed together as one integration:
+Three Home Assistant dashboard cards in a **glass look** (translucent surface, light-catching hairline rim and a soft highlight that follows the pointer), installed together as one integration:
 
 | Card | Type | What it shows |
 | --- | --- | --- |
 | **Glass Glance** | `custom:glass-glance-card` | Clock, weather and the next waste pickups at a glance |
 | **Glass Grid** | `custom:glass-grid-card` | Navigation buttons in one shared card, separated by hairlines, with horizontal spacers |
+| **Glass Button** | `custom:glass-button-card` | A single button as its own card; width adjustable in the Layout tab |
 
 ![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/glass_cards)
 
-Both cards have a full graphical editor and are loaded on every dashboard by the integration, so no dashboard resource is needed.
+All cards have a full graphical editor and are loaded on every dashboard by the integration, so no dashboard resource is needed.
 
 ## Installation
 
@@ -57,7 +58,7 @@ more_position: below      # below | side
 more_names: false         # show type names next to the icons
 show_date: true           # date as (DD.MM.YYYY) after "in N days"
 night_mode: true          # tint after sunset
-night_color: [255, 140, 0]
+night_color: "#ff8c00"       # pick it in the editor or paste a hex value
 night_alarm: alarm_control_panel.home   # optional: tint clock and waste only while disarmed
 card_style: prism_auto    # prism_auto (auto) | prism (dark) | prism_light (light)
 radius: 12
@@ -115,7 +116,7 @@ icon_size: 56
 radius: 12
 card_style: auto              # auto | dark | light
 night_mode: true              # tint icons and names after sunset
-night_color: [255, 140, 0]    # RGB or any CSS color
+night_color: "#ff8c00"       # hex value, easy to copy between cards
 items:
   - name: Living room
     icon: mdi:sofa
@@ -133,6 +134,27 @@ items:
 ```
 
 A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
+
+---
+
+## Glass Button
+
+A single button as its own card, built on Glass Grid (same look, night color and alarm colors). The width is set in the card editor's *Layout* tab (default 6 of 12 columns, at least 3 so icon and name still fit).
+
+```yaml
+type: custom:glass-button-card
+name: Holiday home
+icon: mdi:home
+navigation_path: /dashboard-holiday/0
+button_height: 100
+icon_size: 56
+radius: 12
+card_style: auto
+night_mode: true
+night_color: "#ff8c00"
+```
+
+In all editors the night color is a color swatch (opens a color picker) with its hex value next to it, so you can copy the value to another card.
 
 ---
 
