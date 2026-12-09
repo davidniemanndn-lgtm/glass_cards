@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.22";
+  const VERSION = "2026.12.23";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -679,7 +679,7 @@
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben (Tag und Nacht)", night_clock: "Uhr einfärben (Tag und Nacht)", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", night_alarm: "Nachts Müll (und Uhr) nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
+      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben (Tag und Nacht)", night_clock: "Uhr einfärben (Tag und Nacht)", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
@@ -691,7 +691,7 @@
       styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
-      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", night_clock: "Tint clock (day and night)", night_color: "Night color (click the swatch or enter a hex value)", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
+      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", night_clock: "Tint clock (day and night)", night_color: "Night color (click the swatch or enter a hex value)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
