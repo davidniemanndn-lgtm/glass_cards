@@ -4,10 +4,11 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.8";
+  const VERSION = "2026.12.9";
   const CARD = "glass-grid-card";
 
-  const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_color: "darkorange" };
+  const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: [255, 140, 0] };
+  const toCss = (c) => (Array.isArray(c) ? `rgb(${c.join(",")})` : c);
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const isDe = (hass) => (hass?.locale?.language || hass?.language || "de").startsWith("de");
@@ -23,8 +24,57 @@
       if (st.state === "triggered") return { icon: "#f87171", text: "#f87171" };
       if (st.state.startsWith("armed")) return { icon: "#4ade80", text: null };
     }
-    if (c.night_color && hass.states["sun.sun"]?.state === "below_horizon") return { icon: c.night_color, text: c.night_color };
+    if (c.night_mode !== false && c.night_color && hass.states["sun.sun"]?.state === "below_horizon") {
+      const nc = toCss(c.night_color);
+      return { icon: nc, text: nc };
+    }
     return { icon: null, text: null };
+  };
+
+  // Glas-Look wie „Liquid Glass“: spiegelnder Verlaufsrand, Lichtreflex folgt Maus/Finger
+  const GLASS_CSS = `
+    ha-card.card {
+      border: 0; isolation: isolate;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.04)),
+        color-mix(in srgb, var(--pz-base) 70%, transparent);
+      box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);
+    }
+    ha-card.card::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 3;
+      background:
+        radial-gradient(170px circle at var(--mx, 50%) var(--my, -60%), rgba(255, 255, 255, var(--rim, 0)), transparent 70%),
+        linear-gradient(160deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0.05) 70%, rgba(255, 255, 255, 0.12));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    }
+    ha-card.card::after {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+      opacity: 0; transition: opacity 0.35s ease;
+      background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.06), transparent 65%);
+    }
+    ha-card.card.lit { --rim: 0.6; }
+    ha-card.card.lit::after { opacity: 1; }
+    ha-card.card.light::before {
+      background:
+        radial-gradient(170px circle at var(--mx, 50%) var(--my, -60%), rgba(255, 255, 255, var(--rim, 0)), transparent 70%),
+        linear-gradient(135deg, #ffffff, rgba(255, 255, 255, 0.6) 30%, rgba(148, 163, 184, 0.3) 60%, rgba(255, 255, 255, 0.85));
+    }
+    ha-card.card.light::after { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.45), transparent 65%); }
+  `;
+  const glassLight = (card) => {
+    if (!card) return;
+    const at = (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
+      card.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
+    };
+    card.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") { at(e); card.classList.add("lit"); } });
+    card.addEventListener("pointerleave", () => card.classList.remove("lit"));
+    card.addEventListener("pointerdown", (e) => {
+      at(e); card.classList.add("lit");
+      if (e.pointerType !== "mouse") { clearTimeout(card._glassT); card._glassT = setTimeout(() => card.classList.remove("lit"), 700); }
+    });
   };
 
   const CSS = `
@@ -63,7 +113,7 @@
       box-shadow: inset -1px -1px 0 var(--pz-line);
       -webkit-tap-highlight-color: transparent; transition: background .15s;
     }
-    @media (hover: hover) { .btn:hover { background: rgba(255, 255, 255, 0.035); } }
+    @media (hover: hover) { .btn:hover { background: rgba(255, 255, 255, 0.05); box-shadow: inset -1px -1px 0 var(--pz-line), inset 0 0 0 1px rgba(255, 255, 255, 0.09); } }
     .btn:active { background: rgba(0, 0, 0, 0.18); }
     .btn ha-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-text)); }
     .btn .nm { font-size: 16px; font-weight: 500; color: var(--bt, var(--pz-text)); text-align: center;
@@ -129,10 +179,11 @@
       }).join("");
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
       const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
-      this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card class="${cls}" style="${r}">${
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${r}">${
         items.length ? `<div class="grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${body}</div>`
           : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
       }</ha-card>`;
+      glassLight(this.shadowRoot.querySelector("ha-card"));
       this.shadowRoot.querySelectorAll(".btn").forEach((el) => el.addEventListener("click", () => this._tap(c.items[Number(el.dataset.i)])));
     }
 
@@ -154,7 +205,7 @@
   const EL = {
     de: {
       columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_color: "Farbe nachts (Sonne unter Horizont, leer = aus)",
+      night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
       users: "Nur für diese Benutzer sichtbar (leer = alle)", title: "Titel (optional)",
@@ -164,7 +215,7 @@
     },
     en: {
       columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_color: "Night color (sun below horizon, empty = off)",
+      night_mode: "Tint after sunset", night_color: "Night color",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
       users: "Only visible for these users (empty = everyone)", title: "Title (optional)",
@@ -203,10 +254,13 @@
           { name: "columns", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
           { name: "button_height", selector: { number: { min: 40, max: 300, step: 1, mode: "box" } } },
         ] },
-        { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
         { type: "grid", name: "", schema: [
+          { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
           { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
-          { name: "night_color", selector: { text: {} } },
+        ] },
+        { type: "grid", name: "", schema: [
+          { name: "night_mode", selector: { boolean: {} } },
+          { name: "night_color", selector: { color_rgb: {} } },
         ] },
         { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
       ];

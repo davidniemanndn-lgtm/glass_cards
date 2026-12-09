@@ -1,6 +1,6 @@
 # Glass Cards
 
-Two Home Assistant dashboard cards in a calm **glass look** (soft gradient, hairline border, soft shadow), installed together as one integration:
+Two Home Assistant dashboard cards in a **glass look** (translucent surface, light-catching hairline rim and a soft highlight that follows the pointer), installed together as one integration:
 
 | Card | Type | What it shows |
 | --- | --- | --- |
@@ -56,6 +56,9 @@ count: 3                  # number of further pickups
 more_position: below      # below | side
 more_names: false         # show type names next to the icons
 show_date: true           # date as (DD.MM.YYYY) after "in N days"
+night_mode: true          # tint after sunset
+night_color: [255, 140, 0]
+night_alarm: alarm_control_panel.home   # optional: tint clock and waste only while disarmed
 card_style: prism_auto    # prism_auto (auto) | prism (dark) | prism_light (light)
 radius: 12
 height: 0                 # minimum height in px, 0 = auto
@@ -77,7 +80,7 @@ types:
 
 `match` is a comma separated list of keywords (case-insensitive); the first matching row wins. `color` accepts the Home Assistant color names (blue, amber, green, grey, red, …) or any CSS color.
 
-Colors can be overridden with card_mod, e.g. for an orange evening look:
+**Night color (switchable):** after sunset the weather part is tinted in a color of your choice; clock and waste can be limited to times when an alarm panel is disarmed. Colors can also be overridden with card_mod:
 
 ```yaml
 card_mod:
@@ -101,7 +104,7 @@ Also available: `--wp-clock-muted`, `--wp-weather-muted` and `--wp-muted` for th
 - **Horizontal spacers** (optionally with a title) to group buttons.
 - Graphical editor: add, edit, **move (arrows)** and delete buttons and spacers.
 - Per button: name, icon, target (dashboard path or https link), optional entity, visibility for selected users.
-- Night color: icons and names switch to a color of your choice (default `darkorange`) while the sun is below the horizon.
+- Night color (switchable): icons and names switch to a color of your choice (default dark orange) while the sun is below the horizon.
 - An `alarm_control_panel` entity colors its button: green when armed, red when triggered.
 
 ```yaml
@@ -111,7 +114,8 @@ button_height: 100
 icon_size: 56
 radius: 12
 card_style: auto              # auto | dark | light
-night_color: darkorange       # empty = off
+night_mode: true              # tint icons and names after sunset
+night_color: [255, 140, 0]    # RGB or any CSS color
 items:
   - name: Living room
     icon: mdi:sofa

@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.8";
+  const VERSION = "2026.12.9";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -19,7 +19,7 @@
   const FALLBACK = { icon: "mdi:trash-can", color: "grey" };
 
   const DEFAULTS = {
-    show_clock: false, clock_seconds: true, show_weather: true, show_waste: true, days: 14, count: 3,
+    show_clock: false, clock_seconds: true, night_mode: false, night_color: [255, 140, 0], show_weather: true, show_waste: true, days: 14, count: 3,
     card_style: "prism_auto", height: 0, radius: 12, show_date: true, more_position: "below", more_names: false,
   };
 
@@ -35,6 +35,7 @@
     if (Array.isArray(c)) return `rgb(${c.join(",")})`;
     if (PALETTE[c]) return PALETTE[c];
     if (/^(#|rgb|hsl|var\()/.test(c)) return c;
+    if (typeof c === "string" && window.CSS?.supports?.("color", c)) return c;
     return `var(--${c}-color, ${PALETTE.grey})`;
   };
 
@@ -170,6 +171,52 @@
 
   const wasteVisible = (c, hass) =>
     c.show_waste !== false && (!Array.isArray(c.waste_users) || !c.waste_users.length || c.waste_users.includes(hass?.user?.id));
+
+  // Glas-Look wie „Liquid Glass“: spiegelnder Verlaufsrand, Lichtreflex folgt Maus/Finger
+  const GLASS_CSS = `
+    ha-card.card {
+      border: 0; isolation: isolate;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.04)),
+        color-mix(in srgb, var(--pz-base) 70%, transparent);
+      box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);
+    }
+    ha-card.card::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 3;
+      background:
+        radial-gradient(170px circle at var(--mx, 50%) var(--my, -60%), rgba(255, 255, 255, var(--rim, 0)), transparent 70%),
+        linear-gradient(160deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0.05) 70%, rgba(255, 255, 255, 0.12));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    }
+    ha-card.card::after {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+      opacity: 0; transition: opacity 0.35s ease;
+      background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.06), transparent 65%);
+    }
+    ha-card.card.lit { --rim: 0.6; }
+    ha-card.card.lit::after { opacity: 1; }
+    ha-card.card.light::before {
+      background:
+        radial-gradient(170px circle at var(--mx, 50%) var(--my, -60%), rgba(255, 255, 255, var(--rim, 0)), transparent 70%),
+        linear-gradient(135deg, #ffffff, rgba(255, 255, 255, 0.6) 30%, rgba(148, 163, 184, 0.3) 60%, rgba(255, 255, 255, 0.85));
+    }
+    ha-card.card.light::after { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.45), transparent 65%); }
+  `;
+  const glassLight = (card) => {
+    if (!card) return;
+    const at = (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
+      card.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
+    };
+    card.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") { at(e); card.classList.add("lit"); } });
+    card.addEventListener("pointerleave", () => card.classList.remove("lit"));
+    card.addEventListener("pointerdown", (e) => {
+      at(e); card.classList.add("lit");
+      if (e.pointerType !== "mouse") { clearTimeout(card._glassT); card._glassT = setTimeout(() => card.classList.remove("lit"), 700); }
+    });
+  };
 
   const CSS = `
     :host { display: block; }
@@ -308,7 +355,7 @@
       const c = this._config || {};
       const w = hass.states[c.weather_entity];
       const s = hass.states[c.entity];
-      const key = [w?.last_updated, s?.last_updated, hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
+      const key = [w?.last_updated, s?.last_updated, hass.states["sun.sun"]?.state, c.night_alarm ? hass.states[c.night_alarm]?.state : "", hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
     }
 
@@ -442,7 +489,17 @@
       const h = Number(c.height) > 0 ? `min-height:${Number(c.height)}px;` : "";
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
       const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
-      this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card class="${cls}" style="${h}${r}">${parts.join('<div class="sep"></div>')}</ha-card>`;
+      // Nachtfarbe: bei Sonnenuntergang Wetter einfärben; Uhr und Müll optional nur bei unscharfer Alarmanlage
+      let night = "";
+      if (c.night_mode && this._hass.states["sun.sun"]?.state === "below_horizon") {
+        const nc = colorOf(c.night_color || "darkorange");
+        night += `--wp-weather-text:${nc};--wp-weather-muted:${nc};--wp-weather-icon:${nc};`;
+        if (!c.night_alarm || this._hass.states[c.night_alarm]?.state === "disarmed") {
+          night += `--wp-clock-text:${nc};--wp-clock-muted:${nc};--wp-text:${nc};--wp-icon:${nc};`;
+        }
+      }
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
+      glassLight(this.shadowRoot.querySelector("ha-card"));
       this.shadowRoot.querySelectorAll("[data-more]").forEach((el) =>
         el.addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", {
           detail: { entityId: el.dataset.more }, bubbles: true, composed: true,
@@ -454,7 +511,7 @@
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      sec_weather: "Uhr und Wetter", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
+      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Farbe", night_alarm: "Uhr und Müll nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
@@ -466,7 +523,7 @@
       styles: [["prism_auto", "Automatisch (hell/dunkel wie HA)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
-      sec_weather: "Clock and weather", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
+      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", night_mode: "Tint after sunset", night_color: "Color", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
@@ -524,6 +581,11 @@
           { name: "show_date", selector: { boolean: {} } },
           { name: "more_position", selector: { select: { mode: "dropdown", options: l.pos.map(([value, label]) => ({ value, label })) } } },
           { name: "more_names", selector: { boolean: {} } },
+        ] },
+        { type: "expandable", name: "", title: l.sec_night, flatten: true, schema: [
+          { name: "night_mode", selector: { boolean: {} } },
+          { name: "night_color", selector: { color_rgb: {} } },
+          { name: "night_alarm", selector: { entity: { domain: "alarm_control_panel" } } },
         ] },
         { type: "expandable", name: "", title: l.sec_look, flatten: true, schema: [
           { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
