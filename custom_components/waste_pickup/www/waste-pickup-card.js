@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.5";
+  const VERSION = "2026.12.6";
   const CARD = "waste-pickup-card";
 
   const DEFAULT_TYPES = [
@@ -272,7 +272,6 @@
       .clock .ss { font-size: 12px; }
       .has-clock .wbox { gap: 8px; }
       .has-clock .wbox .main { gap: 8px; }
-      .has-clock .wbox .sub { display: none; }
       .ic ha-icon { --mdc-icon-size: 22px; }
       /* schmal (Handy): weitere Leerungen als Zeile unter der großen Anzeige */
       .sec.waste { flex-wrap: wrap; row-gap: 8px; }
