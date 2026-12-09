@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.19";
+  const VERSION = "2026.12.20";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -381,14 +381,14 @@
     /* feine Lichtlinie, an den Enden ausgeblendet; mit Titel: Text mittig zwischen zwei Linien */
     .spacer {
       grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
-      min-height: 18px; padding: 0 6%;
+      min-height: 22px; padding: 0 4%;
       font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pz-muted);
-      --sp-line: rgba(255, 255, 255, 0.22);
+      --sp-line: rgba(255, 255, 255, 0.45);
     }
-    ha-card.card.light .spacer { --sp-line: rgba(100, 116, 139, 0.4); }
-    .spacer::before, .spacer::after { content: ""; flex: 1; height: 1px; }
-    .spacer::before { background: linear-gradient(90deg, transparent, var(--sp-line)); }
-    .spacer::after { background: linear-gradient(90deg, var(--sp-line), transparent); }
+    ha-card.card.light .spacer { --sp-line: rgba(71, 85, 105, 0.55); }
+    .spacer::before, .spacer::after { content: ""; flex: 1; height: 1px; box-shadow: 0 0 6px color-mix(in srgb, var(--sp-line) 50%, transparent); }
+    .spacer::before { background: linear-gradient(90deg, transparent, var(--sp-line) 30%, var(--sp-line)); }
+    .spacer::after { background: linear-gradient(90deg, var(--sp-line), var(--sp-line) 70%, transparent); }
     .spacer:not(.titled) { gap: 0; }
     .spacer.titled { min-height: 32px; }
     /* Buttons direkt über einem Trenner ohne eigene untere Linie */
