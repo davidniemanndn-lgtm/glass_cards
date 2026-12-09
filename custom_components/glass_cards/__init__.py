@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import time
 
 import voluptuous as vol
 
@@ -61,6 +62,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if entry is None:
             raise ServiceValidationError("Glass Cards: Karten-Eintrag fehlt.")
         options = dict(entry.options)
+        # Zeitstempel (ms): ältere Änderungen (z. B. aus einer veralteten Karte) überschreiben keine neueren
+        stamp = int(call.data.get("updated") or time.time() * 1000)
+        if stamp < int(options.get("updated", 0)):
+            return
+        options["updated"] = stamp
         if CONF_NIGHT_MODE in call.data:
             options[CONF_NIGHT_MODE] = call.data[CONF_NIGHT_MODE]
         if CONF_NIGHT_COLOR in call.data:
@@ -82,6 +88,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 vol.Optional(CONF_NIGHT_COLOR): vol.All(cv.string, vol.Match(_HEX)),
                 vol.Optional(CONF_DAY_MODE): cv.boolean,
                 vol.Optional(CONF_DAY_COLOR): vol.All(cv.string, vol.Match(_HEX)),
+                vol.Optional("updated"): vol.Coerce(int),
             }
         ),
     )

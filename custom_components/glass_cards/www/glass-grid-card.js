@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.18";
+  const VERSION = "2026.12.19";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -122,16 +122,52 @@
     designId = st?.entity_id || null;
     return st || null;
   };
+  /** Vorgemerkte zentrale Änderung aus dem Editor (central_set); gilt, solange sie neuer ist als der zentrale Wert. */
+  const pendingOf = (c, d) => {
+    const p = c.central_set;
+    return p && p.ts && p.ts > Number(d?.attributes?.updated || 0) ? p : null;
+  };
   /** Gültige Nachtfarbe einer Karte: zentral (wenn eingeschaltet und vorhanden) oder die eigene. */
   const nightOf = (c, hass) => {
     const d = c.night_central ? centralDesign(hass) : null;
-    if (d) return { mode: d.attributes.night_mode !== false, color: d.attributes.night_color || "#ff8c00" };
+    if (d) {
+      const p = pendingOf(c, d);
+      return {
+        mode: p && "night_mode" in p ? !!p.night_mode : d.attributes.night_mode !== false,
+        color: (p && p.night_color) || d.attributes.night_color || "#ff8c00",
+      };
+    }
     return { mode: !!c.night_mode, color: c.night_color || "#ff8c00" };
+  };
+  /** Läuft die Karte in der Vorschau des Karteneditors? (über Shadow-DOM-Grenzen hinweg) */
+  const isPreviewEl = (el) => {
+    if (el.preview === true || el.hasAttribute?.("preview")) return true;
+    let n = el;
+    for (let i = 0; n && i < 40; i++) {
+      if (["HUI-CARD-PREVIEW", "HUI-DIALOG-EDIT-CARD", "HUI-CARD-PICKER"].includes(n.tagName)) return true;
+      n = n.parentNode || n.host;
+    }
+    return false;
+  };
+  /** Nach dem Speichern: die Dashboard-Karte überträgt eine vorgemerkte Änderung an die Integration (nur einmal, nur wenn neuer). */
+  const applyCentral = (card, c, hass) => {
+    if (!c?.night_central || !c.central_set?.ts || !hass || isPreviewEl(card)) return;
+    const d = centralDesign(hass);
+    if (!d || c.central_set.ts <= Number(d.attributes.updated || 0) || card._appliedTs === c.central_set.ts) return;
+    card._appliedTs = c.central_set.ts;
+    const { ts, ...vals } = c.central_set;
+    hass.callService("glass_cards", "set_night", { ...vals, updated: ts }).catch(() => {});
   };
   /** Gültige Tagesfarbe: zentral (wenn eingeschaltet) oder die eigene; mode=false heißt Farbe des HA-Designs. */
   const dayOf = (c, hass) => {
     const d = c.night_central ? centralDesign(hass) : null;
-    if (d) return { mode: d.attributes.day_mode === true, color: d.attributes.day_color || "#f4f4f5" };
+    if (d) {
+      const p = pendingOf(c, d);
+      return {
+        mode: p && "day_mode" in p ? !!p.day_mode : d.attributes.day_mode === true,
+        color: (p && p.day_color) || d.attributes.day_color || "#f4f4f5",
+      };
+    }
     return { mode: !!c.day_mode, color: c.day_color || "#f4f4f5" };
   };
   /** Aktuelle Farbe für Text/Symbole: nachts die Nachtfarbe, sonst die Tagesfarbe (oder null = Design). */
@@ -144,14 +180,17 @@
   // Editor: Farben-Block (zentral, Tagesfarbe, Nachtfarbe). Mit „Zentrale Farben verwenden“ gehen Änderungen an die Integration.
   const nightSync = (ed) => {
     if (!ed._night || !ed._color) return;
-    const d = ed._config.night_central ? centralDesign(ed._hass) : null;
+    const n = nightOf(ed._config, ed._hass);
+    const dy = dayOf(ed._config, ed._hass);
     if (ed._central) ed._central.data = ed._config;
-    ed._night.data = d ? { ...ed._config, night_mode: d.attributes.night_mode !== false } : ed._config;
-    ed._color.setValue(d ? d.attributes.night_color : ed._config.night_color);
-    if (ed._day) ed._day.data = d ? { ...ed._config, day_mode: d.attributes.day_mode === true } : ed._config;
-    if (ed._dayColor) ed._dayColor.setValue(d ? d.attributes.day_color || "#f4f4f5" : ed._config.day_color || "#f4f4f5");
+    ed._night.data = { ...ed._config, night_mode: n.mode };
+    ed._color.setValue(n.color);
+    if (ed._day) ed._day.data = { ...ed._config, day_mode: dy.mode };
+    if (ed._dayColor) ed._dayColor.setValue(dy.color);
   };
   const toCentral = (ed) => (ed._config.night_central ? centralDesign(ed._hass) : null);
+  // zentrale Änderung nur vormerken – übernommen wird sie erst nach dem Speichern (applyCentral)
+  const pendingSet = (ed, patch) => ed._update({ ...ed._config, central_set: { ...(ed._config.central_set || {}), ...patch, ts: Date.now() } });
   const centralChange = (ed, v) => {
     if (!!v.night_central !== !!ed._config.night_central) {
       ed._update({ ...ed._config, night_central: !!v.night_central });
@@ -161,21 +200,21 @@
   const nightChange = (ed, v) => {
     const d = toCentral(ed);
     if (d) {
-      if (!!v.night_mode !== (d.attributes.night_mode !== false)) ed._hass.callService("glass_cards", "set_night", { night_mode: !!v.night_mode });
+      if (!!v.night_mode !== nightOf(ed._config, ed._hass).mode) pendingSet(ed, { night_mode: !!v.night_mode });
     } else ed._update({ ...ed._config, night_mode: !!v.night_mode });
   };
   const colorChange = (ed, hex) => {
-    if (toCentral(ed)) ed._hass.callService("glass_cards", "set_night", { night_color: hex });
+    if (toCentral(ed)) pendingSet(ed, { night_color: hex });
     else ed._update({ ...ed._config, night_color: hex });
   };
   const dayChange = (ed, v) => {
     const d = toCentral(ed);
     if (d) {
-      if (!!v.day_mode !== (d.attributes.day_mode === true)) ed._hass.callService("glass_cards", "set_night", { day_mode: !!v.day_mode });
+      if (!!v.day_mode !== dayOf(ed._config, ed._hass).mode) pendingSet(ed, { day_mode: !!v.day_mode });
     } else ed._update({ ...ed._config, day_mode: !!v.day_mode });
   };
   const dayColorChange = (ed, hex) => {
-    if (toCentral(ed)) ed._hass.callService("glass_cards", "set_night", { day_color: hex });
+    if (toCentral(ed)) pendingSet(ed, { day_color: hex });
     else ed._update({ ...ed._config, day_color: hex });
   };
   /** Baut den Farben-Block; extra = weitere Formulare (z. B. Symbole/Uhr/Alarmanlage) ganz unten. */
@@ -279,6 +318,24 @@
     return box;
   };
 
+  // Aktionen für Tippen/Halten und Modus beim Scharfschalten
+  const MODE_LABELS = {
+    de: { away: "Abwesend", home: "Zu Hause", night: "Nacht", vacation: "Urlaub", custom_bypass: "Benutzerdefiniert" },
+    en: { away: "Away", home: "Home", night: "Night", vacation: "Vacation", custom_bypass: "Custom bypass" },
+  };
+  const actionSchema = (l) => {
+    const acts = l.acts.map(([value, label]) => ({ value, label }));
+    const modes = Object.entries(l.acts[0][1].startsWith("Navigieren") ? MODE_LABELS.de : MODE_LABELS.en).map(([value, label]) => ({ value, label }));
+    return [
+      { type: "grid", name: "", schema: [
+        { name: "tap_action", selector: { select: { mode: "dropdown", options: acts } } },
+        { name: "hold_action", selector: { select: { mode: "dropdown", options: acts } } },
+      ] },
+      { name: "alarm_mode", selector: { select: { mode: "dropdown", options: modes } } },
+      { name: "confirm", selector: { boolean: {} } },
+    ];
+  };
+
   const CSS = `
     :host { display: block; }
     ha-card.card {
@@ -355,11 +412,13 @@
       if (!config) throw new Error("Invalid configuration");
       this._config = { ...DEFAULTS, ...config, items: Array.isArray(config.items) ? config.items : [] };
       this._last = null;
+      applyCentral(this, this._config, this._hass);
       this._render();
     }
 
     set hass(hass) {
       this._hass = hass;
+      applyCentral(this, this._config, hass);
       const ents = this._config.items.map((i) => i.entity).filter(Boolean);
       const key = [hass.states["sun.sun"]?.state, centralDesign(hass)?.last_updated, hass.themes?.darkMode, hass.user?.id, ...ents.map((e) => hass.states[e]?.state)].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
@@ -407,20 +466,73 @@
           : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
       }</ha-card>`;
       glassLight(this.shadowRoot.querySelector("ha-card"));
-      this.shadowRoot.querySelectorAll(".btn").forEach((el) => el.addEventListener("click", () => this._tap(c.items[Number(el.dataset.i)])));
+      // Tippen und Halten (ab 500 ms) unterscheiden
+      this.shadowRoot.querySelectorAll(".btn").forEach((el) => {
+        const it = c.items[Number(el.dataset.i)];
+        let timer = null;
+        let held = false;
+        el.addEventListener("pointerdown", () => {
+          held = false;
+          clearTimeout(timer);
+          timer = setTimeout(() => { held = true; this._action(it, "hold"); }, 500);
+        });
+        const cancel = () => clearTimeout(timer);
+        el.addEventListener("pointerleave", cancel);
+        el.addEventListener("pointercancel", cancel);
+        el.addEventListener("pointerup", cancel);
+        el.addEventListener("contextmenu", (e) => e.preventDefault());
+        el.addEventListener("click", () => { if (!held) this._action(it, "tap"); held = false; });
+      });
     }
 
-    _tap(it) {
+    /** Aktion eines Buttons: navigate, toggle, more-info oder none (Standard: Tippen navigiert, sonst Details) */
+    _action(it, kind) {
       if (!it) return;
-      if (it.entity && !it.navigation_path) {
-        this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: it.entity }, bubbles: true, composed: true }));
-        return;
+      let act = kind === "hold" ? it.hold_action : it.tap_action;
+      if (!act) act = kind === "hold" ? "none" : it.navigation_path ? "navigate" : it.entity ? "more-info" : "none";
+      if (act === "none") return;
+      if (act === "more-info" && it.entity) { this._moreInfo(it.entity); return; }
+      if (act === "toggle" && it.entity) { this._toggle(it); return; }
+      if (act === "navigate") {
+        const path = it.navigation_path;
+        if (!path) return;
+        if (/^https?:\/\//.test(path)) { window.open(path, "_blank", "noopener"); return; }
+        history.pushState(null, "", path);
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false }, bubbles: true, composed: true }));
       }
-      const path = it.navigation_path;
-      if (!path) return;
-      if (/^https?:\/\//.test(path)) { window.open(path, "_blank", "noopener"); return; }
-      history.pushState(null, "", path);
-      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false }, bubbles: true, composed: true }));
+    }
+
+    _moreInfo(entityId) {
+      this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+    }
+
+    /** Umschalten je nach Art der Entität; Codes werden nie gespeichert – bei Code-Pflicht öffnet sich die HA-Tastatur */
+    _toggle(it) {
+      const hass = this._hass;
+      const st = hass.states[it.entity];
+      if (!st) return;
+      const domain = it.entity.split(".")[0];
+      const de = isDe(hass);
+      let service; let data = { entity_id: it.entity }; let svcDomain = domain; let label;
+      if (domain === "alarm_control_panel") {
+        const arming = st.state === "disarmed";
+        const mode = it.alarm_mode || "away";
+        const needsCode = st.attributes.code_format && (arming ? st.attributes.code_arm_required !== false : true);
+        if (needsCode) { this._moreInfo(it.entity); return; }
+        service = arming ? `alarm_arm_${mode}` : "alarm_disarm";
+        label = arming ? (de ? `scharf schalten (${MODE_LABELS.de[mode] || mode})` : `arm (${MODE_LABELS.en[mode] || mode})`) : (de ? "unscharf schalten" : "disarm");
+      } else if (domain === "lock") {
+        if (st.attributes.code_format) { this._moreInfo(it.entity); return; }
+        service = st.state === "locked" ? "unlock" : "lock";
+        label = service === "lock" ? (de ? "abschließen" : "lock") : (de ? "aufschließen" : "unlock");
+      } else if (domain === "cover") { service = "toggle"; label = de ? "umschalten" : "toggle"; }
+      else if (domain === "scene" || domain === "script") { service = "turn_on"; label = de ? "ausführen" : "run"; }
+      else if (domain === "button" || domain === "input_button") { service = "press"; label = de ? "drücken" : "press"; }
+      else { svcDomain = "homeassistant"; service = "toggle"; label = de ? "umschalten" : "toggle"; }
+      const ask = it.confirm ?? (domain === "alarm_control_panel" || domain === "lock");
+      const name = it.name || st.attributes.friendly_name || it.entity;
+      if (ask && !window.confirm(de ? `${name}: ${label}?` : `${name}: ${label}?`)) return;
+      hass.callService(svcDomain, service, data).catch((e) => window.alert(e?.message || String(e)));
     }
   }
 
@@ -428,7 +540,7 @@
   const EL = {
     de: {
       columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_title: "Nachtfarbe (bei Sonnenuntergang)", state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). Ohne eigene Liste nutzt eine Alarmanlage: ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
+      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). Ohne eigene Liste nutzt eine Alarmanlage: ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
       users: "Nur für diese Benutzer sichtbar (leer = alle)", title: "Titel (optional)",
@@ -438,7 +550,7 @@
     },
     en: {
       columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_title: "Night color (after sunset)", state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). Without an own list an alarm panel uses: triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
+      night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). Without an own list an alarm panel uses: triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
       users: "Only visible for these users (empty = everyone)", title: "Title (optional)",
@@ -497,6 +609,7 @@
         ] },
         { name: "navigation_path", selector: { navigation: {} } },
         { name: "entity", selector: { entity: {} } },
+        ...actionSchema(this._l),
         { name: "users", selector: { select: { multiple: true, mode: "list", options: users } } },
       ];
     }
@@ -632,7 +745,7 @@
       if (!config) throw new Error("Invalid configuration");
       super.setConfig({
         ...DEFAULTS, ...config, columns: 1,
-        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", state_colors: config.state_colors }],
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", state_colors: config.state_colors, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
       });
     }
 
@@ -667,6 +780,7 @@
         ] },
         { name: "navigation_path", selector: { navigation: {} } },
         { name: "entity", selector: { entity: {} } },
+        ...actionSchema(l),
         { type: "grid", name: "", schema: [
           { name: "button_height", selector: { number: { min: 40, max: 300, step: 1, mode: "box" } } },
           { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },

@@ -137,6 +137,8 @@ items:
 
 A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
 
+**Actions:** `tap_action` and `hold_action` (long press, 0.5 s) can be `navigate` (default for tap if a target is set), `toggle`, `more-info` or `none`. *Toggle* depends on the entity: alarm panels arm in `alarm_mode` (away, home, night, vacation, custom_bypass) when disarmed and disarm otherwise, locks lock/unlock, covers toggle, scenes and scripts run, buttons are pressed, everything else uses `homeassistant.toggle`. `confirm` asks before switching (default: yes for alarm panels and locks). If an alarm panel or lock needs a code, the Home Assistant keypad dialog opens instead – codes are never stored in the card.
+
 **Icon color by state:** every button with an entity can color its *icon* by state (the text keeps the day/night color), optionally **blinking** with an adjustable interval:
 
 ```yaml
@@ -174,7 +176,7 @@ In all editors the night color is a color swatch (opens a color picker) with its
 
 ### Colors: day, night and central
 
-Every editor has a **Colors** block: an optional **day color** (otherwise the HA theme color is used), the **night color** after sunset, each with a color swatch and its hex value. The integration creates the entity `sensor.glass_cards_design` (attributes `day_mode`, `day_color`, `night_mode`, `night_color`). Switch on **Use central colors** in any Glass card and its color settings edit these central values instead of the card's own ones, so every card with the switch follows at once. From automations you can use the service `glass_cards.set_night` (`day_mode`, `day_color`, `night_mode`, `night_color`).
+Every editor has a **Colors** block: an optional **day color** (otherwise the HA theme color is used), the **night color** after sunset, each with a color swatch and its hex value. The integration creates the entity `sensor.glass_cards_design` (attributes `day_mode`, `day_color`, `night_mode`, `night_color`). Switch on **Use central colors** in any Glass card and its color settings edit these central values instead of the card's own ones. The editor preview shows the new color right away; the central value changes when you **save** the card (Cancel discards it), and every card with the switch follows. Each change carries a timestamp, so an older card config never overwrites a newer central value. From automations you can use the service `glass_cards.set_night` (`day_mode`, `day_color`, `night_mode`, `night_color`).
 
 ---
 

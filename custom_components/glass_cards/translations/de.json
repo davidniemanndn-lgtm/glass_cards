@@ -60,7 +60,8 @@
         "night_mode": { "name": "Bei Sonnenuntergang einfärben", "description": "An oder aus." },
         "night_color": { "name": "Nachtfarbe", "description": "Hex-Wert, z. B. #ff8c00." },
         "day_mode": { "name": "Eigene Tagesfarbe verwenden", "description": "Aus = Farbe des HA-Designs." },
-        "day_color": { "name": "Tagesfarbe", "description": "Hex-Wert, z. B. #f4f4f5." }
+        "day_color": { "name": "Tagesfarbe", "description": "Hex-Wert, z. B. #f4f4f5." },
+        "updated": { "name": "Zeitstempel (ms)", "description": "Optional. Ältere Änderungen werden ignoriert." }
       }
     }
   }

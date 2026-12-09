@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.18";
+  const VERSION = "2026.12.19";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -268,16 +268,52 @@
     designId = st?.entity_id || null;
     return st || null;
   };
+  /** Vorgemerkte zentrale Änderung aus dem Editor (central_set); gilt, solange sie neuer ist als der zentrale Wert. */
+  const pendingOf = (c, d) => {
+    const p = c.central_set;
+    return p && p.ts && p.ts > Number(d?.attributes?.updated || 0) ? p : null;
+  };
   /** Gültige Nachtfarbe einer Karte: zentral (wenn eingeschaltet und vorhanden) oder die eigene. */
   const nightOf = (c, hass) => {
     const d = c.night_central ? centralDesign(hass) : null;
-    if (d) return { mode: d.attributes.night_mode !== false, color: d.attributes.night_color || "#ff8c00" };
+    if (d) {
+      const p = pendingOf(c, d);
+      return {
+        mode: p && "night_mode" in p ? !!p.night_mode : d.attributes.night_mode !== false,
+        color: (p && p.night_color) || d.attributes.night_color || "#ff8c00",
+      };
+    }
     return { mode: !!c.night_mode, color: c.night_color || "#ff8c00" };
+  };
+  /** Läuft die Karte in der Vorschau des Karteneditors? (über Shadow-DOM-Grenzen hinweg) */
+  const isPreviewEl = (el) => {
+    if (el.preview === true || el.hasAttribute?.("preview")) return true;
+    let n = el;
+    for (let i = 0; n && i < 40; i++) {
+      if (["HUI-CARD-PREVIEW", "HUI-DIALOG-EDIT-CARD", "HUI-CARD-PICKER"].includes(n.tagName)) return true;
+      n = n.parentNode || n.host;
+    }
+    return false;
+  };
+  /** Nach dem Speichern: die Dashboard-Karte überträgt eine vorgemerkte Änderung an die Integration (nur einmal, nur wenn neuer). */
+  const applyCentral = (card, c, hass) => {
+    if (!c?.night_central || !c.central_set?.ts || !hass || isPreviewEl(card)) return;
+    const d = centralDesign(hass);
+    if (!d || c.central_set.ts <= Number(d.attributes.updated || 0) || card._appliedTs === c.central_set.ts) return;
+    card._appliedTs = c.central_set.ts;
+    const { ts, ...vals } = c.central_set;
+    hass.callService("glass_cards", "set_night", { ...vals, updated: ts }).catch(() => {});
   };
   /** Gültige Tagesfarbe: zentral (wenn eingeschaltet) oder die eigene; mode=false heißt Farbe des HA-Designs. */
   const dayOf = (c, hass) => {
     const d = c.night_central ? centralDesign(hass) : null;
-    if (d) return { mode: d.attributes.day_mode === true, color: d.attributes.day_color || "#f4f4f5" };
+    if (d) {
+      const p = pendingOf(c, d);
+      return {
+        mode: p && "day_mode" in p ? !!p.day_mode : d.attributes.day_mode === true,
+        color: (p && p.day_color) || d.attributes.day_color || "#f4f4f5",
+      };
+    }
     return { mode: !!c.day_mode, color: c.day_color || "#f4f4f5" };
   };
   /** Aktuelle Farbe für Text/Symbole: nachts die Nachtfarbe, sonst die Tagesfarbe (oder null = Design). */
@@ -290,14 +326,17 @@
   // Editor: Farben-Block (zentral, Tagesfarbe, Nachtfarbe). Mit „Zentrale Farben verwenden“ gehen Änderungen an die Integration.
   const nightSync = (ed) => {
     if (!ed._night || !ed._color) return;
-    const d = ed._config.night_central ? centralDesign(ed._hass) : null;
+    const n = nightOf(ed._config, ed._hass);
+    const dy = dayOf(ed._config, ed._hass);
     if (ed._central) ed._central.data = ed._config;
-    ed._night.data = d ? { ...ed._config, night_mode: d.attributes.night_mode !== false } : ed._config;
-    ed._color.setValue(d ? d.attributes.night_color : ed._config.night_color);
-    if (ed._day) ed._day.data = d ? { ...ed._config, day_mode: d.attributes.day_mode === true } : ed._config;
-    if (ed._dayColor) ed._dayColor.setValue(d ? d.attributes.day_color || "#f4f4f5" : ed._config.day_color || "#f4f4f5");
+    ed._night.data = { ...ed._config, night_mode: n.mode };
+    ed._color.setValue(n.color);
+    if (ed._day) ed._day.data = { ...ed._config, day_mode: dy.mode };
+    if (ed._dayColor) ed._dayColor.setValue(dy.color);
   };
   const toCentral = (ed) => (ed._config.night_central ? centralDesign(ed._hass) : null);
+  // zentrale Änderung nur vormerken – übernommen wird sie erst nach dem Speichern (applyCentral)
+  const pendingSet = (ed, patch) => ed._update({ ...ed._config, central_set: { ...(ed._config.central_set || {}), ...patch, ts: Date.now() } });
   const centralChange = (ed, v) => {
     if (!!v.night_central !== !!ed._config.night_central) {
       ed._update({ ...ed._config, night_central: !!v.night_central });
@@ -307,21 +346,21 @@
   const nightChange = (ed, v) => {
     const d = toCentral(ed);
     if (d) {
-      if (!!v.night_mode !== (d.attributes.night_mode !== false)) ed._hass.callService("glass_cards", "set_night", { night_mode: !!v.night_mode });
+      if (!!v.night_mode !== nightOf(ed._config, ed._hass).mode) pendingSet(ed, { night_mode: !!v.night_mode });
     } else ed._update({ ...ed._config, night_mode: !!v.night_mode });
   };
   const colorChange = (ed, hex) => {
-    if (toCentral(ed)) ed._hass.callService("glass_cards", "set_night", { night_color: hex });
+    if (toCentral(ed)) pendingSet(ed, { night_color: hex });
     else ed._update({ ...ed._config, night_color: hex });
   };
   const dayChange = (ed, v) => {
     const d = toCentral(ed);
     if (d) {
-      if (!!v.day_mode !== (d.attributes.day_mode === true)) ed._hass.callService("glass_cards", "set_night", { day_mode: !!v.day_mode });
+      if (!!v.day_mode !== dayOf(ed._config, ed._hass).mode) pendingSet(ed, { day_mode: !!v.day_mode });
     } else ed._update({ ...ed._config, day_mode: !!v.day_mode });
   };
   const dayColorChange = (ed, hex) => {
-    if (toCentral(ed)) ed._hass.callService("glass_cards", "set_night", { day_color: hex });
+    if (toCentral(ed)) pendingSet(ed, { day_color: hex });
     else ed._update({ ...ed._config, day_color: hex });
   };
   /** Baut den Farben-Block; extra = weitere Formulare (z. B. Symbole/Uhr/Alarmanlage) ganz unten. */
@@ -471,11 +510,13 @@
       if (!config) throw new Error("Invalid configuration");
       this._config = { ...DEFAULTS, ...config };
       this._last = null;
+      applyCentral(this, this._config, this._hass);
       this._render();
     }
 
     set hass(hass) {
       this._hass = hass;
+      applyCentral(this, this._config, hass);
       const c = this._config || {};
       const w = hass.states[c.weather_entity];
       const s = hass.states[c.entity];

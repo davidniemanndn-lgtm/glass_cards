@@ -14,3 +14,10 @@ set_night:
       example: "#f4f4f5"
       selector:
         text:
+    updated:
+      example: 1765300000000
+      selector:
+        number:
+          min: 0
+          max: 99999999999999
+          mode: box
