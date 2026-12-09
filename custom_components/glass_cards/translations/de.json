@@ -54,11 +54,13 @@
   },
   "services": {
     "set_night": {
-      "name": "Zentrale Nachtfarbe setzen",
-      "description": "Setzt die zentrale Nachtfarbe, die alle Glass-Karten mit „Zentrale Nachtfarbe verwenden“ nutzen.",
+      "name": "Zentrale Farben setzen",
+      "description": "Setzt die zentrale Tages- und Nachtfarbe, die alle Glass-Karten mit „Zentrale Farben verwenden“ nutzen.",
       "fields": {
         "night_mode": { "name": "Bei Sonnenuntergang einfärben", "description": "An oder aus." },
-        "night_color": { "name": "Farbe", "description": "Hex-Wert, z. B. #ff8c00." }
+        "night_color": { "name": "Nachtfarbe", "description": "Hex-Wert, z. B. #ff8c00." },
+        "day_mode": { "name": "Eigene Tagesfarbe verwenden", "description": "Aus = Farbe des HA-Designs." },
+        "day_color": { "name": "Tagesfarbe", "description": "Hex-Wert, z. B. #f4f4f5." }
       }
     }
   }

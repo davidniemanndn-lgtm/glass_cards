@@ -23,6 +23,8 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .const import (
+    CONF_DAY_COLOR,
+    CONF_DAY_MODE,
     CONF_KIND,
     CONF_NIGHT_COLOR,
     CONF_NIGHT_MODE,
@@ -63,6 +65,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             options[CONF_NIGHT_MODE] = call.data[CONF_NIGHT_MODE]
         if CONF_NIGHT_COLOR in call.data:
             options[CONF_NIGHT_COLOR] = call.data[CONF_NIGHT_COLOR].lower()
+        if CONF_DAY_MODE in call.data:
+            options[CONF_DAY_MODE] = call.data[CONF_DAY_MODE]
+        if CONF_DAY_COLOR in call.data:
+            options[CONF_DAY_COLOR] = call.data[CONF_DAY_COLOR].lower()
         hass.config_entries.async_update_entry(entry, options=options)
         async_dispatcher_send(hass, SIGNAL_DESIGN)
 
@@ -74,6 +80,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             {
                 vol.Optional(CONF_NIGHT_MODE): cv.boolean,
                 vol.Optional(CONF_NIGHT_COLOR): vol.All(cv.string, vol.Match(_HEX)),
+                vol.Optional(CONF_DAY_MODE): cv.boolean,
+                vol.Optional(CONF_DAY_COLOR): vol.All(cv.string, vol.Match(_HEX)),
             }
         ),
     )

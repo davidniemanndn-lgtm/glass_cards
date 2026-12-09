@@ -7,3 +7,10 @@ set_night:
       example: "#ff8c00"
       selector:
         text:
+    day_mode:
+      selector:
+        boolean:
+    day_color:
+      example: "#f4f4f5"
+      selector:
+        text:

@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.15";
+  const VERSION = "2026.12.18";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -274,31 +274,72 @@
     if (d) return { mode: d.attributes.night_mode !== false, color: d.attributes.night_color || "#ff8c00" };
     return { mode: !!c.night_mode, color: c.night_color || "#ff8c00" };
   };
-  // Editor: Anzeige und Änderungen gehen an die zentrale Farbe, wenn „Zentrale Nachtfarbe verwenden“ an ist
+  /** Gültige Tagesfarbe: zentral (wenn eingeschaltet) oder die eigene; mode=false heißt Farbe des HA-Designs. */
+  const dayOf = (c, hass) => {
+    const d = c.night_central ? centralDesign(hass) : null;
+    if (d) return { mode: d.attributes.day_mode === true, color: d.attributes.day_color || "#f4f4f5" };
+    return { mode: !!c.day_mode, color: c.day_color || "#f4f4f5" };
+  };
+  /** Aktuelle Farbe für Text/Symbole: nachts die Nachtfarbe, sonst die Tagesfarbe (oder null = Design). */
+  const tintOf = (c, hass) => {
+    const n = nightOf(c, hass);
+    if (n.mode && hass?.states?.["sun.sun"]?.state === "below_horizon") return { color: n.color, night: true };
+    const d = dayOf(c, hass);
+    return d.mode ? { color: d.color, night: false } : null;
+  };
+  // Editor: Farben-Block (zentral, Tagesfarbe, Nachtfarbe). Mit „Zentrale Farben verwenden“ gehen Änderungen an die Integration.
   const nightSync = (ed) => {
     if (!ed._night || !ed._color) return;
     const d = ed._config.night_central ? centralDesign(ed._hass) : null;
+    if (ed._central) ed._central.data = ed._config;
     ed._night.data = d ? { ...ed._config, night_mode: d.attributes.night_mode !== false } : ed._config;
     ed._color.setValue(d ? d.attributes.night_color : ed._config.night_color);
+    if (ed._day) ed._day.data = d ? { ...ed._config, day_mode: d.attributes.day_mode === true } : ed._config;
+    if (ed._dayColor) ed._dayColor.setValue(d ? d.attributes.day_color || "#f4f4f5" : ed._config.day_color || "#f4f4f5");
   };
-  const nightChange = (ed, v) => {
+  const toCentral = (ed) => (ed._config.night_central ? centralDesign(ed._hass) : null);
+  const centralChange = (ed, v) => {
     if (!!v.night_central !== !!ed._config.night_central) {
       ed._update({ ...ed._config, night_central: !!v.night_central });
       nightSync(ed);
-      return;
-    }
-    const d = ed._config.night_central ? centralDesign(ed._hass) : null;
-    if (d) {
-      const { night_mode, ...rest } = v;
-      if (night_mode !== (d.attributes.night_mode !== false)) ed._hass.callService("glass_cards", "set_night", { night_mode: !!night_mode });
-      ed._update({ ...ed._config, ...rest });
-    } else {
-      ed._update({ ...ed._config, ...v });
     }
   };
+  const nightChange = (ed, v) => {
+    const d = toCentral(ed);
+    if (d) {
+      if (!!v.night_mode !== (d.attributes.night_mode !== false)) ed._hass.callService("glass_cards", "set_night", { night_mode: !!v.night_mode });
+    } else ed._update({ ...ed._config, night_mode: !!v.night_mode });
+  };
   const colorChange = (ed, hex) => {
-    if (ed._config.night_central && centralDesign(ed._hass)) ed._hass.callService("glass_cards", "set_night", { night_color: hex });
+    if (toCentral(ed)) ed._hass.callService("glass_cards", "set_night", { night_color: hex });
     else ed._update({ ...ed._config, night_color: hex });
+  };
+  const dayChange = (ed, v) => {
+    const d = toCentral(ed);
+    if (d) {
+      if (!!v.day_mode !== (d.attributes.day_mode === true)) ed._hass.callService("glass_cards", "set_night", { day_mode: !!v.day_mode });
+    } else ed._update({ ...ed._config, day_mode: !!v.day_mode });
+  };
+  const dayColorChange = (ed, hex) => {
+    if (toCentral(ed)) ed._hass.callService("glass_cards", "set_night", { day_color: hex });
+    else ed._update({ ...ed._config, day_color: hex });
+  };
+  /** Baut den Farben-Block; extra = weitere Formulare (z. B. Symbole/Uhr/Alarmanlage) ganz unten. */
+  const buildColorBox = (ed, l, form, extra = []) => {
+    const box = document.createElement("div");
+    box.className = "colorbox";
+    box.innerHTML = `<style>
+        .colorbox .sub { font-weight: 500; font-size: 14px; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--divider-color); }
+      </style>`;
+    ed._central = form([{ name: "night_central", selector: { boolean: {} } }], (v) => centralChange(ed, v));
+    ed._day = form([{ name: "day_mode", selector: { boolean: {} } }], (v) => dayChange(ed, v));
+    ed._dayColor = colorRow(l.day_color, ed._config.day_color || "#f4f4f5", (v) => dayColorChange(ed, v));
+    ed._night = form([{ name: "night_mode", selector: { boolean: {} } }], (v) => nightChange(ed, v));
+    ed._color = colorRow(l.night_color, ed._config.night_color, (v) => colorChange(ed, v));
+    const sub = (t) => { const d = document.createElement("div"); d.className = "sub"; d.textContent = t; return d; };
+    box.append(ed._central, sub(l.day_title), ed._day, ed._dayColor, sub(l.night_sub), ed._night, ed._color, ...extra);
+    nightSync(ed);
+    return box;
   };
 
   const CSS = `
@@ -572,15 +613,15 @@
       const h = Number(c.height) > 0 ? `min-height:${Number(c.height)}px;` : "";
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
       const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
-      // Nachtfarbe: bei Sonnenuntergang Wetter einfärben; Uhr und Müll optional nur bei unscharfer Alarmanlage
+      // Tages-/Nachtfarbe für Texte; Symbole und Uhr nur, wenn eingeschaltet; nachts Müll und Uhr optional nur bei unscharfer Alarmanlage
       let night = "";
-      const nm = nightOf(c, this._hass);
-      if (nm.mode && this._hass.states["sun.sun"]?.state === "below_horizon") {
-        const nc = colorOf(nm.color);
+      const tint = tintOf(c, this._hass);
+      if (tint) {
+        const nc = colorOf(tint.color);
         // Symbole und Uhr behalten ihre Farben, außer es ist ausdrücklich eingeschaltet
         night += `--wp-weather-text:${nc};--wp-weather-muted:${nc};`;
         if (c.night_icons) night += `--wp-weather-icon:${nc};`;
-        if (!c.night_alarm || this._hass.states[c.night_alarm]?.state === "disarmed") {
+        if (!tint.night || !c.night_alarm || this._hass.states[c.night_alarm]?.state === "disarmed") {
           night += `--wp-text:${nc};`;
           if (c.night_icons) night += `--wp-icon:${nc};`;
           if (c.night_clock) night += `--wp-clock-text:${nc};--wp-clock-muted:${nc};`;
@@ -599,7 +640,7 @@
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Nachtfarbe verwenden (gleiche Farbe für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben", night_clock: "Uhr einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", night_alarm: "Müll (und Uhr) nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
+      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben (Tag und Nacht)", night_clock: "Uhr einfärben (Tag und Nacht)", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", night_alarm: "Nachts Müll (und Uhr) nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
@@ -611,7 +652,7 @@
       styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
-      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", night_central: "Use central night color (same color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons", night_clock: "Tint clock", night_color: "Night color (click the swatch or enter a hex value)", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
+      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", night_clock: "Tint clock (day and night)", night_color: "Night color (click the swatch or enter a hex value)", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
@@ -682,10 +723,9 @@
       ];
     }
 
-    _nightSchema() {
+    // unter der Farbe: was eingefärbt wird und unter welcher Bedingung
+    _nightMoreSchema() {
       return [
-        { name: "night_central", selector: { boolean: {} } },
-        { name: "night_mode", selector: { boolean: {} } },
         { name: "night_icons", selector: { boolean: {} } },
         { name: "night_clock", selector: { boolean: {} } },
         { name: "night_alarm", selector: { entity: { domain: "alarm_control_panel" } } },
@@ -721,6 +761,7 @@
       if (this._built && this._rows === types.length) {
         this._main.data = this._config;
         nightSync(this);
+        if (this._nightMore) this._nightMore.data = this._config;
         this._typeForms.forEach((f, i) => { f.data = types[i]; });
         return;
       }
@@ -742,15 +783,13 @@
         button.ib ha-icon { --mdc-icon-size: 18px; }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; }
         .nightbox { margin-top: 16px; border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; }
-      </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.sec_night)}</div><div class="nf"></div></div><div class="types"><div class="head">${esc(l.types)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
+      </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.colors_title)}</div><div class="nf"></div></div><div class="types"><div class="head">${esc(l.types)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
       <div class="actions"><button class="add"><ha-icon icon="mdi:plus" style="--mdc-icon-size:18px"></ha-icon> ${esc(l.add)}</button><button class="reset">${esc(l.reset)}</button></div></div>`;
 
       this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, types: this._config.types }));
       root.querySelector(".main").appendChild(this._main);
-      this._night = this._form(this._nightSchema(), this._config, (v) => nightChange(this, v));
-      this._color = colorRow(l.night_color, this._config.night_color, (v) => colorChange(this, v));
-      root.querySelector(".nf").append(this._night, this._color);
-      nightSync(this);
+      this._nightMore = this._form(this._nightMoreSchema(), this._config, (v) => this._update({ ...this._config, ...v }));
+      root.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb), [this._nightMore]));
 
       const list = root.querySelector(".list");
       this._typeForms = types.map((tp, i) => {

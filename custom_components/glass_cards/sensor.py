@@ -23,10 +23,14 @@ from .const import (
     CALENDAR_REFRESH_MINUTES,
     CONF_EXCLUDE,
     CONF_HORIZON,
+    CONF_DAY_COLOR,
+    CONF_DAY_MODE,
     CONF_KIND,
     CONF_NIGHT_COLOR,
     CONF_NIGHT_MODE,
     CONF_SOURCE,
+    DEFAULT_DAY_COLOR,
+    DEFAULT_DAY_MODE,
     DEFAULT_HORIZON,
     DEFAULT_NIGHT_COLOR,
     DEFAULT_NIGHT_MODE,
@@ -130,6 +134,8 @@ class DesignSensor(SensorEntity):
         return {
             "night_mode": bool(self._entry.options.get(CONF_NIGHT_MODE, DEFAULT_NIGHT_MODE)),
             "night_color": self._entry.options.get(CONF_NIGHT_COLOR, DEFAULT_NIGHT_COLOR),
+            "day_mode": bool(self._entry.options.get(CONF_DAY_MODE, DEFAULT_DAY_MODE)),
+            "day_color": self._entry.options.get(CONF_DAY_COLOR, DEFAULT_DAY_COLOR),
             "glass_cards_design": True,
         }
 

@@ -137,6 +137,20 @@ items:
 
 A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
 
+**Icon color by state:** every button with an entity can color its *icon* by state (the text keeps the day/night color), optionally **blinking** with an adjustable interval:
+
+```yaml
+  - name: Alarm
+    icon: mdi:shield
+    entity: alarm_control_panel.alarmo
+    state_colors:
+      - { state: triggered, color: "#f87171", blink: true, speed: 0.6 }
+      - { state: pending, color: "#fbbf24", blink: true, speed: 1 }
+      - { state: "armed_*", color: "#4ade80" }
+```
+
+The first matching row wins; `*` at the end matches every state starting like that. Without own rows an `alarm_control_panel` uses exactly the rules above (plus `arming` in yellow).
+
 ---
 
 ## Glass Button
@@ -158,9 +172,9 @@ night_color: "#ff8c00"
 
 In all editors the night color is a color swatch (opens a color picker) with its hex value next to it, so you can copy the value to another card.
 
-### Central night color
+### Colors: day, night and central
 
-The integration creates the entity `sensor.glass_cards_design` (state: the central night color as hex; attributes `night_mode`, `night_color`). Switch on **Use central night color** in any Glass card and its night switch and color swatch edit this central value instead of the card's own one, so every card with the switch follows at once. From automations you can use the service `glass_cards.set_night` (`night_mode`, `night_color`).
+Every editor has a **Colors** block: an optional **day color** (otherwise the HA theme color is used), the **night color** after sunset, each with a color swatch and its hex value. The integration creates the entity `sensor.glass_cards_design` (attributes `day_mode`, `day_color`, `night_mode`, `night_color`). Switch on **Use central colors** in any Glass card and its color settings edit these central values instead of the card's own ones, so every card with the switch follows at once. From automations you can use the service `glass_cards.set_night` (`day_mode`, `day_color`, `night_mode`, `night_color`).
 
 ---
 

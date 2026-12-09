@@ -23,3 +23,9 @@ CONF_NIGHT_COLOR = "night_color"
 DEFAULT_NIGHT_MODE = True
 DEFAULT_NIGHT_COLOR = "#ff8c00"
 SIGNAL_DESIGN = f"{DOMAIN}_design_updated"
+
+# Zentrale Tagesfarbe (Standardfarbe von Text und Symbolen); aus = Farbe des HA-Designs
+CONF_DAY_MODE = "day_mode"
+CONF_DAY_COLOR = "day_color"
+DEFAULT_DAY_MODE = False
+DEFAULT_DAY_COLOR = "#f4f4f5"

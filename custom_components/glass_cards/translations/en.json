@@ -54,11 +54,13 @@
   },
   "services": {
     "set_night": {
-      "name": "Set central night color",
-      "description": "Sets the central night color used by all Glass cards with \"Use central night color\" switched on.",
+      "name": "Set central colors",
+      "description": "Sets the central day and night color used by all Glass cards with \"Use central colors\" switched on.",
       "fields": {
         "night_mode": { "name": "Tint after sunset", "description": "On or off." },
-        "night_color": { "name": "Color", "description": "Hex value, e.g. #ff8c00." }
+        "night_color": { "name": "Night color", "description": "Hex value, e.g. #ff8c00." },
+        "day_mode": { "name": "Use own day color", "description": "Off = color of the HA theme." },
+        "day_color": { "name": "Day color", "description": "Hex value, e.g. #f4f4f5." }
       }
     }
   }
