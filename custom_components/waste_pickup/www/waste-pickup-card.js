@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.6";
+  const VERSION = "2026.12.7";
   const CARD = "waste-pickup-card";
 
   const DEFAULT_TYPES = [
@@ -236,6 +236,9 @@
     .sec.waste .ic { width: 32px; height: 32px; border-radius: 0; background: none; box-shadow: none; }
     .sec.waste .ic ha-icon { --mdc-icon-size: 28px; filter: none; }
     .txt { min-width: 0; }
+    .sec.clock-only { justify-content: center; }
+    .sec.empty { justify-content: center; color: var(--pz-muted); font-size: 14px; }
+    .big .dt { font-size: 0.72em; font-weight: 400; color: var(--mc); margin-left: 2px; }
     .big { font-size: 22px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { font-size: 13px; color: var(--mc); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .side { flex: 0 0 auto; text-align: right; color: var(--tc); }
@@ -350,7 +353,7 @@
       const clock = c.show_clock
         ? `<div class="clock"><span class="hm"></span>${c.clock_seconds !== false ? '<span class="ss"></span>' : ""}</div>`
         : "";
-      if (c.show_weather === false) return `<div class="sec weather">${clock}</div>`;
+      if (c.show_weather === false) return `<div class="sec weather clock-only">${clock}</div>`;
       const wrap = (inner, color, more) =>
         `<div class="sec weather${clock ? " has-clock" : ""}" style="--c:${color}">${clock}${clock ? '<div class="vsep"></div>' : ""}<div class="wbox"${more ? ` data-more="${esc(more)}"` : ""}>${inner}</div></div>`;
       const st = this._hass.states[c.weather_entity];
@@ -392,13 +395,14 @@
           <div class="txt"><div class="big">${esc(msg)}</div></div></div></div>`;
       }
       const s = styleFor(first.type, types);
-      const date = new Date(`${first.date}T12:00:00`).toLocaleDateString(lang, { weekday: "short", day: "2-digit", month: "2-digit" });
+      // Datum als (TT.MM.JJJJ) hinter „in x Tagen“
+      const [yy, mm, dd] = first.date.split("-");
+      const date = c.show_date !== false ? ` <span class="dt">(${dd}.${mm}.${yy})</span>` : "";
       return `<div class="sec waste${c.more_position === "side" ? "" : " below"}" style="--c:${s.color}">
           <div class="main">
             <div class="ic"><ha-icon icon="${esc(s.icon)}"></ha-icon></div>
             <div class="txt">
-              <div class="big" title="${esc(first.type)}">${esc(s.name)} ${esc(t.days(first.days))}</div>
-              ${c.show_date !== false ? `<div class="sub">${esc(date)}</div>` : ""}
+              <div class="big" title="${esc(first.type)}">${esc(s.name)} ${esc(t.days(first.days))}${date}</div>
             </div>
           </div>
           ${rest.length ? `<div class="more">${rest.map((i) => {
@@ -408,16 +412,32 @@
         </div>`;
     }
 
+    /** Läuft die Karte in der Vorschau des Karteneditors? (über Shadow-DOM-Grenzen hinweg suchen) */
+    _isPreview() {
+      if (this.preview === true || this.hasAttribute("preview")) return true;
+      let n = this;
+      for (let i = 0; n && i < 40; i++) {
+        const tag = n.tagName;
+        if (tag === "HUI-CARD-PREVIEW" || tag === "HUI-DIALOG-EDIT-CARD" || tag === "HUI-CARD-PICKER") return true;
+        n = n.parentNode || n.host;
+      }
+      return false;
+    }
+
     _render() {
       if (!this._config || !this._hass) return;
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       const c = this._config;
       const parts = [];
       if (c.show_weather !== false || c.show_clock) parts.push(this._weatherHtml());
-      if (wasteVisible(c, this._hass)) parts.push(this._wasteHtml());
+      // Im Karteneditor (Vorschau) den Müllteil immer zeigen, auch wenn er nur für andere Benutzer gilt
+      const editing = this._isPreview();
+      if (editing ? c.show_waste !== false : wasteVisible(c, this._hass)) parts.push(this._wasteHtml());
       // Nichts sichtbar (z. B. Müll nur für andere Benutzer): Karte ausblenden, außer im Editor
-      const editing = !!this.closest?.("hui-card-preview") || this.preview;
       this.style.display = parts.length || editing ? "" : "none";
+      if (!parts.length && editing) {
+        parts.push(`<div class="sec empty">${isDe(this._hass) ? "Alle Teile ausgeblendet" : "All parts hidden"}</div>`);
+      }
 
       const h = Number(c.height) > 0 ? `min-height:${Number(c.height)}px;` : "";
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";

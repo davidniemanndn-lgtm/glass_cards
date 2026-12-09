@@ -52,7 +52,7 @@ days: 14                 # window for the small list
 count: 3                 # number of further pickups
 more_position: below     # below | side
 more_names: false        # show type names next to the icons
-show_date: true
+show_date: true          # date as (DD.MM.YYYY) after "in N days"
 card_style: prism_auto   # prism | prism_light | prism_auto
 radius: 12
 height: 0                # minimum height in px, 0 = auto
