@@ -1,0 +1,229 @@
+"""Sensor „Nächste Leerung“ mit allen Terminen des Zeitraums für die Karte."""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+import logging
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CALENDAR_REFRESH_MINUTES,
+    CONF_EXCLUDE,
+    CONF_HORIZON,
+    CONF_SOURCE,
+    DEFAULT_HORIZON,
+    DOMAIN,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+# Attribute des Quellsensors, die keine Termine sind
+_SKIP_ATTRS = {
+    "friendly_name",
+    "icon",
+    "attribution",
+    "unit_of_measurement",
+    "device_class",
+    "state_class",
+    "entity_picture",
+    "upcoming",
+    "types",
+}
+
+
+def _to_date(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return dt_util.as_local(value).date() if value.tzinfo else value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        value = value.strip()
+        parsed = dt_util.parse_datetime(value)
+        if parsed:
+            return _to_date(parsed)
+        return dt_util.parse_date(value[:10]) if len(value) >= 10 else None
+    return None
+
+
+def split_types(text: str) -> list[str]:
+    """„Altpapier, Bioabfall“ → zwei Typen; Kommas in Klammern bleiben erhalten."""
+    parts, depth, cur = [], 0, ""
+    for ch in str(text):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    parts.append(cur)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def days_text(days: int, german: bool) -> str:
+    if german:
+        return {0: "heute", 1: "morgen", 2: "in zwei Tagen"}.get(days, f"in {days} Tagen")
+    return {0: "today", 1: "tomorrow"}.get(days, f"in {days} days")
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+    async_add_entities([NextPickupSensor(hass, entry)])
+
+
+class NextPickupSensor(SensorEntity):
+    """Zustand: Abfallart der nächsten Leerung. Attribute: Datum, Tage, Liste aller Leerungen."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "next_pickup"
+    _attr_icon = "mdi:trash-can-outline"
+    _attr_should_poll = False
+    _unrecorded_attributes = frozenset({"upcoming"})
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self._entry = entry
+        self._source: str = entry.data[CONF_SOURCE]
+        self._horizon = int(entry.options.get(CONF_HORIZON, DEFAULT_HORIZON))
+        self._exclude = [w.strip().lower() for w in (entry.options.get(CONF_EXCLUDE) or "").split(",") if w.strip()]
+        self._raw: list[tuple[date, str]] = []
+        self._upcoming: list[dict] = []
+        self._attr_unique_id = f"{entry.entry_id}_next_pickup"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer="Waste Pickup",
+            model="Waste Collection Schedule",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    @property
+    def _is_calendar(self) -> bool:
+        return self._source.startswith("calendar.")
+
+    @property
+    def _german(self) -> bool:
+        return (self.hass.config.language or "").startswith("de")
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_track_state_change_event(self.hass, [self._source], self._on_source_change)
+        )
+        # Kurz nach Mitternacht die Tage neu zählen
+        self.async_on_remove(async_track_time_change(self.hass, self._on_midnight, hour=0, minute=0, second=5))
+        if self._is_calendar:
+            self.async_on_remove(
+                async_track_time_interval(self.hass, self._on_interval, timedelta(minutes=CALENDAR_REFRESH_MINUTES))
+            )
+        await self._async_refresh()
+
+    @callback
+    def _on_source_change(self, event: Event[EventStateChangedData]) -> None:
+        self.hass.async_create_task(self._async_refresh())
+
+    @callback
+    def _on_midnight(self, now: datetime) -> None:
+        self._compute()
+        self.async_write_ha_state()
+
+    @callback
+    def _on_interval(self, now: datetime) -> None:
+        self.hass.async_create_task(self._async_refresh())
+
+    async def _async_refresh(self) -> None:
+        try:
+            self._raw = await self._async_read_calendar() if self._is_calendar else self._read_sensor()
+        except Exception as err:  # noqa: BLE001 – Quelle darf die Entität nicht kaputtmachen
+            _LOGGER.warning("%s: Termine konnten nicht gelesen werden: %s", self._source, err)
+        self._compute()
+        self.async_write_ha_state()
+
+    def _read_sensor(self) -> list[tuple[date, str]]:
+        """Attribute von Waste Collection Schedule: „2026-12-14: Altpapier“ (oder umgekehrt)."""
+        state = self.hass.states.get(self._source)
+        if state is None:
+            return []
+        out: list[tuple[date, str]] = []
+        for key, value in state.attributes.items():
+            if key in _SKIP_ATTRS:
+                continue
+            d = _to_date(key)
+            if d is not None:
+                out.extend((d, t) for t in split_types(value))
+                continue
+            d = _to_date(value)
+            if d is not None:
+                out.append((d, str(key)))
+        return out
+
+    async def _async_read_calendar(self) -> list[tuple[date, str]]:
+        start = dt_util.start_of_local_day()
+        end = start + timedelta(days=self._horizon + 1)
+        resp = await self.hass.services.async_call(
+            "calendar",
+            "get_events",
+            {"entity_id": self._source, "start_date_time": start.isoformat(), "end_date_time": end.isoformat()},
+            blocking=True,
+            return_response=True,
+        )
+        events = (resp or {}).get(self._source, {}).get("events", [])
+        out = []
+        for ev in events:
+            d = _to_date(ev.get("start"))
+            if d is not None and ev.get("summary"):
+                out.append((d, str(ev["summary"]).strip()))
+        return out
+
+    def _compute(self) -> None:
+        today = dt_util.now().date()
+        last = today + timedelta(days=self._horizon)
+        seen: set[tuple[date, str]] = set()
+        items = []
+        for d, typ in sorted(self._raw, key=lambda x: x[0]):
+            if d < today or d > last or (d, typ) in seen:
+                continue
+            if any(w in typ.lower() for w in self._exclude):
+                continue
+            seen.add((d, typ))
+            days = (d - today).days
+            items.append(
+                {
+                    "date": d.isoformat(),
+                    "days": days,
+                    "type": typ,
+                    "text": f"{typ} {days_text(days, self._german)}",
+                }
+            )
+        self._upcoming = items
+
+    @property
+    def available(self) -> bool:
+        return self.hass.states.get(self._source) is not None
+
+    @property
+    def native_value(self) -> str | None:
+        return self._upcoming[0]["type"] if self._upcoming else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        first = self._upcoming[0] if self._upcoming else {}
+        return {
+            "date": first.get("date"),
+            "days": first.get("days"),
+            "text": first.get("text"),
+            "upcoming": self._upcoming,
+            "source": self._source,
+            "waste_pickup": True,
+        }

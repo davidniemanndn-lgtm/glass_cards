@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add waste pickup",
+        "description": "Pick the sensor or calendar of Waste Collection Schedule. For a sensor, the dates must be visible as attributes (details_format: upcoming).",
+        "data": {
+          "source": "Source (sensor or calendar)",
+          "horizon": "Look-ahead",
+          "exclude": "Ignore (keywords)"
+        },
+        "data_description": {
+          "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
+          "exclude": "Comma separated, e.g. \"bulk\". Pickups whose name contains one of them are ignored."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This source is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "horizon": "Look-ahead",
+          "exclude": "Ignore (keywords)"
+        },
+        "data_description": {
+          "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
+          "exclude": "Comma separated, e.g. \"bulk\". Pickups whose name contains one of them are ignored."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_pickup": { "name": "Next pickup" }
+    }
+  }
+}

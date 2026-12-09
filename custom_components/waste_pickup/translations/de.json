@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Müllabfuhr hinzufügen",
+        "description": "Wähle den Sensor oder Kalender von Waste Collection Schedule. Beim Sensor sollten die Termine als Attribute sichtbar sein (details_format: upcoming).",
+        "data": {
+          "source": "Quelle (Sensor oder Kalender)",
+          "horizon": "Zeitraum",
+          "exclude": "Ausblenden (Stichwörter)"
+        },
+        "data_description": {
+          "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
+          "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Diese Quelle ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen",
+        "data": {
+          "horizon": "Zeitraum",
+          "exclude": "Ausblenden (Stichwörter)"
+        },
+        "data_description": {
+          "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
+          "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_pickup": { "name": "Nächste Leerung" }
+    }
+  }
+}

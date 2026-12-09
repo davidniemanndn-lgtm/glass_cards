@@ -1,0 +1,13 @@
+{
+  "domain": "waste_pickup",
+  "name": "Waste Pickup",
+  "after_dependencies": ["calendar"],
+  "codeowners": ["@davidniemanndn-lgtm"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/davidniemanndn-lgtm/waste_pickup",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/davidniemanndn-lgtm/waste_pickup/issues",
+  "version": "2026.12.0"
+}
