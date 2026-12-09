@@ -61,7 +61,6 @@ night_mode: true          # tint after sunset
 night_color: "#ff8c00"       # pick it in the editor or paste a hex value
 night_icons: false        # keep the colorful icons at night
 night_clock: false        # keep the clock color at night
-night_alarm: alarm_control_panel.home   # optional: tint waste (and clock) only while disarmed
 card_style: prism_auto    # prism_auto (auto) | prism (dark) | prism_light (light)
 radius: 12
 height: 0                 # minimum height in px, 0 = auto
@@ -83,7 +82,7 @@ types:
 
 `match` is a comma separated list of keywords (case-insensitive); the first matching row wins. `color` accepts the Home Assistant color names (blue, amber, green, grey, red, …) or any CSS color.
 
-**Night color (switchable):** after sunset the weather part is tinted in a color of your choice; clock and waste can be limited to times when an alarm panel is disarmed. Colors can also be overridden with card_mod:
+**Day and night color:** texts are tinted in the day color (optional) and after sunset in the night color; icons and the clock only if *Tint icons* / *Tint clock* is on. Colors can also be overridden with card_mod:
 
 ```yaml
 card_mod:

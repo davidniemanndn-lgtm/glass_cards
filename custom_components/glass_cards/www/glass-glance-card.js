@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.21";
+  const VERSION = "2026.12.22";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -520,7 +520,7 @@
       const c = this._config || {};
       const w = hass.states[c.weather_entity];
       const s = hass.states[c.entity];
-      const key = [w?.last_updated, s?.last_updated, centralDesign(hass)?.last_updated, hass.states["sun.sun"]?.state, c.night_alarm ? hass.states[c.night_alarm]?.state : "", hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
+      const key = [w?.last_updated, s?.last_updated, centralDesign(hass)?.last_updated, hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
     }
 
@@ -654,7 +654,7 @@
       const h = Number(c.height) > 0 ? `min-height:${Number(c.height)}px;` : "";
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
       const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
-      // Tages-/Nachtfarbe für Texte; Symbole und Uhr nur, wenn eingeschaltet; nachts Müll und Uhr optional nur bei unscharfer Alarmanlage
+      // Tages-/Nachtfarbe für Texte; Symbole und Uhr nur, wenn eingeschaltet
       let night = "";
       const tint = tintOf(c, this._hass);
       if (tint) {
@@ -662,11 +662,9 @@
         // Symbole und Uhr behalten ihre Farben, außer es ist ausdrücklich eingeschaltet
         night += `--wp-weather-text:${nc};--wp-weather-muted:${nc};`;
         if (c.night_icons) night += `--wp-weather-icon:${nc};`;
-        if (!tint.night || !c.night_alarm || this._hass.states[c.night_alarm]?.state === "disarmed") {
-          night += `--wp-text:${nc};`;
-          if (c.night_icons) night += `--wp-icon:${nc};`;
-          if (c.night_clock) night += `--wp-clock-text:${nc};--wp-clock-muted:${nc};`;
-        }
+        night += `--wp-text:${nc};`;
+        if (c.night_icons) night += `--wp-icon:${nc};`;
+        if (c.night_clock) night += `--wp-clock-text:${nc};--wp-clock-muted:${nc};`;
       }
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
       glassLight(this.shadowRoot.querySelector("ha-card"));
@@ -769,7 +767,6 @@
       return [
         { name: "night_icons", selector: { boolean: {} } },
         { name: "night_clock", selector: { boolean: {} } },
-        { name: "night_alarm", selector: { entity: { domain: "alarm_control_panel" } } },
       ];
     }
 
