@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.9";
+  const VERSION = "2026.12.10";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: [255, 140, 0] };
@@ -211,7 +211,7 @@
       users: "Nur für diese Benutzer sichtbar (leer = alle)", title: "Titel (optional)",
       items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
       spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
-      styles: [["auto", "Automatisch (hell/dunkel wie HA)"], ["dark", "Dunkel"], ["light", "Hell"]],
+      styles: [["auto", "Automatischer Darkmode (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
     en: {
       columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
@@ -221,7 +221,7 @@
       users: "Only visible for these users (empty = everyone)", title: "Title (optional)",
       items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
       spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
-      styles: [["auto", "Auto (light/dark like HA)"], ["dark", "Dark"], ["light", "Light"]],
+      styles: [["auto", "Automatic dark mode (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
   };
 

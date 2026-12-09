@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.9";
+  const VERSION = "2026.12.10";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -520,7 +520,7 @@
       match: "Erkennen an (Stichwörter, kommagetrennt)", name: "Anzeigename (optional)", icon: "Symbol", color: "Farbe",
       types: "Abfallarten", add: "Abfallart hinzufügen", reset: "Standard wiederherstellen",
       hint: "Die erste passende Zeile gilt. Groß-/Kleinschreibung egal.",
-      styles: [["prism_auto", "Automatisch (hell/dunkel wie HA)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
+      styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
       sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", night_mode: "Tint after sunset", night_color: "Color", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
@@ -532,7 +532,7 @@
       match: "Match (keywords, comma separated)", name: "Display name (optional)", icon: "Icon", color: "Color",
       types: "Waste types", add: "Add waste type", reset: "Restore defaults",
       hint: "The first matching row wins. Case does not matter.",
-      styles: [["prism_auto", "Auto (light/dark like HA)"], ["prism", "Dark"], ["prism_light", "Light"]],
+      styles: [["prism_auto", "Automatic dark mode (follows Home Assistant)"], ["prism", "Dark"], ["prism_light", "Light"]],
     },
   };
 
