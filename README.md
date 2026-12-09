@@ -59,7 +59,9 @@ more_names: false         # show type names next to the icons
 show_date: true           # date as (DD.MM.YYYY) after "in N days"
 night_mode: true          # tint after sunset
 night_color: "#ff8c00"       # pick it in the editor or paste a hex value
-night_alarm: alarm_control_panel.home   # optional: tint clock and waste only while disarmed
+night_icons: false        # keep the colorful icons at night
+night_clock: false        # keep the clock color at night
+night_alarm: alarm_control_panel.home   # optional: tint waste (and clock) only while disarmed
 card_style: prism_auto    # prism_auto (auto) | prism (dark) | prism_light (light)
 radius: 12
 height: 0                 # minimum height in px, 0 = auto

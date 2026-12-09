@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.12";
+  const VERSION = "2026.12.13";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -19,7 +19,7 @@
   const FALLBACK = { icon: "mdi:trash-can", color: "grey" };
 
   const DEFAULTS = {
-    show_clock: false, clock_seconds: true, night_mode: false, night_color: "#ff8c00", show_weather: true, show_waste: true, days: 14, count: 3,
+    show_clock: false, clock_seconds: true, night_mode: false, night_color: "#ff8c00", night_icons: false, night_clock: false, show_weather: true, show_waste: true, days: 14, count: 3,
     card_style: "prism_auto", height: 0, radius: 12, show_date: true, more_position: "below", more_names: false,
   };
 
@@ -533,9 +533,13 @@
       let night = "";
       if (c.night_mode && this._hass.states["sun.sun"]?.state === "below_horizon") {
         const nc = colorOf(c.night_color || "darkorange");
-        night += `--wp-weather-text:${nc};--wp-weather-muted:${nc};--wp-weather-icon:${nc};`;
+        // Symbole und Uhr behalten ihre Farben, außer es ist ausdrücklich eingeschaltet
+        night += `--wp-weather-text:${nc};--wp-weather-muted:${nc};`;
+        if (c.night_icons) night += `--wp-weather-icon:${nc};`;
         if (!c.night_alarm || this._hass.states[c.night_alarm]?.state === "disarmed") {
-          night += `--wp-clock-text:${nc};--wp-clock-muted:${nc};--wp-text:${nc};--wp-icon:${nc};`;
+          night += `--wp-text:${nc};`;
+          if (c.night_icons) night += `--wp-icon:${nc};`;
+          if (c.night_clock) night += `--wp-clock-text:${nc};--wp-clock-muted:${nc};`;
         }
       }
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
@@ -551,7 +555,7 @@
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", night_alarm: "Uhr und Müll nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
+      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben", night_clock: "Uhr einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", night_alarm: "Müll (und Uhr) nur einfärben, wenn diese Alarmanlage unscharf ist (optional)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
@@ -563,7 +567,7 @@
       styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
-      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
+      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", night_mode: "Tint after sunset", night_icons: "Tint icons", night_clock: "Tint clock", night_color: "Night color (click the swatch or enter a hex value)", night_alarm: "Tint clock and waste only while this alarm panel is disarmed (optional)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
@@ -635,6 +639,10 @@
     _nightSchema() {
       return [
         { name: "night_mode", selector: { boolean: {} } },
+        { type: "grid", name: "", schema: [
+          { name: "night_icons", selector: { boolean: {} } },
+          { name: "night_clock", selector: { boolean: {} } },
+        ] },
         { name: "night_alarm", selector: { entity: { domain: "alarm_control_panel" } } },
       ];
     }
