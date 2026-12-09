@@ -90,3 +90,5 @@ Also available: `--wp-weather-muted` and `--wp-muted` for the secondary text.
 ## License
 
 MIT
+
+The weather icons are the SVG icons of the Home Assistant weather card, taken from the [Home Assistant frontend](https://github.com/home-assistant/frontend) (`src/data/weather.ts`, Apache License 2.0). Their colors follow the same theme variables (`--weather-icon-sun-color`, `--weather-icon-cloud-front-color`, …).
