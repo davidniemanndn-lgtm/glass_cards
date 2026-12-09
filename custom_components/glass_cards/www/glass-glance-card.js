@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.14";
+  const VERSION = "2026.12.15";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [
@@ -368,7 +368,7 @@
     .txt { min-width: 0; }
     .sec.clock-only { justify-content: center; }
     .sec.empty { justify-content: center; color: var(--pz-muted); font-size: 14px; }
-    .big .dt { font-size: 0.72em; font-weight: 400; color: var(--mc); margin-left: 2px; }
+    .big .dt { font: inherit; color: inherit; }
     .big { font-size: 22px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { font-size: 13px; color: var(--mc); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .side { flex: 0 0 auto; text-align: right; color: var(--tc); }
@@ -654,7 +654,8 @@
       (this._config.waste_users || []).forEach((id) => { if (!users.some((u) => u.value === id)) users.push({ value: id, label: id }); });
       return [
         { type: "expandable", name: "", title: l.sec_weather, flatten: true, expanded: true, schema: [
-          { type: "grid", name: "", schema: [{ name: "show_clock", selector: { boolean: {} } }, { name: "clock_seconds", selector: { boolean: {} } }] },
+          { name: "show_clock", selector: { boolean: {} } },
+          { name: "clock_seconds", selector: { boolean: {} } },
           { name: "show_weather", selector: { boolean: {} } },
           { name: "weather_entity", selector: { entity: { domain: "weather" } } },
           { name: "weather_name", selector: { text: {} } },
@@ -685,10 +686,8 @@
       return [
         { name: "night_central", selector: { boolean: {} } },
         { name: "night_mode", selector: { boolean: {} } },
-        { type: "grid", name: "", schema: [
-          { name: "night_icons", selector: { boolean: {} } },
-          { name: "night_clock", selector: { boolean: {} } },
-        ] },
+        { name: "night_icons", selector: { boolean: {} } },
+        { name: "night_clock", selector: { boolean: {} } },
         { name: "night_alarm", selector: { entity: { domain: "alarm_control_panel" } } },
       ];
     }
