@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.10";
+  const VERSION = "2026.12.11";
   const CARD = "glass-glance-card";
 
   const DEFAULT_TYPES = [

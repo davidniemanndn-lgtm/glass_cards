@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.10";
+  const VERSION = "2026.12.11";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: [255, 140, 0] };
@@ -119,13 +119,21 @@
     .btn .nm { font-size: 16px; font-weight: 500; color: var(--bt, var(--pz-text)); text-align: center;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     /* horizontaler Trenner über die ganze Breite */
+    /* feine Lichtlinie, an den Enden ausgeblendet; mit Titel: Text mittig zwischen zwei Linien */
     .spacer {
-      grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
-      min-height: 14px; padding: 0 14px; background: var(--pz-inset-bg);
-      box-shadow: inset 0 1px 0 var(--pz-line), inset 0 -1px 0 var(--pz-line), inset 0 3px 6px rgba(0, 0, 0, 0.25);
+      grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
+      min-height: 18px; padding: 0 6%;
       font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pz-muted);
+      --sp-line: rgba(255, 255, 255, 0.22);
     }
-    .spacer.titled { min-height: 30px; }
+    ha-card.card.light .spacer { --sp-line: rgba(100, 116, 139, 0.4); }
+    .spacer::before, .spacer::after { content: ""; flex: 1; height: 1px; }
+    .spacer::before { background: linear-gradient(90deg, transparent, var(--sp-line)); }
+    .spacer::after { background: linear-gradient(90deg, var(--sp-line), transparent); }
+    .spacer:not(.titled) { gap: 0; }
+    .spacer.titled { min-height: 32px; }
+    /* Buttons direkt über einem Trenner ohne eigene untere Linie */
+    .btn.nb { box-shadow: inset -1px 0 0 var(--pz-line); }
     .empty { padding: 24px; text-align: center; color: var(--pz-muted); }
   `;
 
@@ -165,6 +173,16 @@
       const cols = Math.max(1, Math.min(8, Number(c.columns) || 2));
       const h = Math.max(40, Number(c.button_height) || 100);
       const items = c.items.filter((i) => visible(i, this._hass));
+      // Buttons in der Reihe direkt vor einem Trenner markieren (keine Doppellinie)
+      const noBottom = new Set();
+      let run = [];
+      items.forEach((it) => {
+        if (it.type === "spacer") {
+          const n = run.length % cols || cols;
+          run.slice(-n).forEach((b) => noBottom.add(b));
+          run = [];
+        } else run.push(it);
+      });
       const body = items.map((it) => {
         const idx = c.items.indexOf(it);
         if (it.type === "spacer") {
@@ -172,7 +190,7 @@
         }
         const col = colorFor(it, c, this._hass);
         const style = `height:${h}px;--pb-icon:${Math.max(16, Number(c.icon_size) || 56)}px;${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
-        return `<div class="btn" data-i="${idx}" style="${esc(style)}" title="${esc(it.name || "")}">
+        return `<div class="btn${noBottom.has(it) ? " nb" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(it.name || "")}">
             ${it.icon ? `<ha-icon icon="${esc(it.icon)}"></ha-icon>` : ""}
             ${it.name ? `<div class="nm">${esc(it.name)}</div>` : ""}
           </div>`;
