@@ -3,15 +3,15 @@
     "step": {
       "user": {
         "title": "Glass Cards",
-        "description": "Was möchtest du einrichten? Die Karten Glass Glance und Glass Grid stehen nach jeder Einrichtung in allen Dashboards bereit.",
+        "description": "Was möchtest du einrichten? Die Karten Glass Window, Glass Grid und Glass Button stehen nach jeder Einrichtung in allen Dashboards bereit.",
         "menu_options": {
           "cards": "Nur die Karten",
-          "waste": "Müllabfuhr-Quelle (für Glass Glance)"
+          "waste": "Müllabfuhr-Quelle (für Glass Window)"
         }
       },
       "cards": {
         "title": "Nur die Karten",
-        "description": "Stellt Glass Glance und Glass Grid für alle Dashboards bereit. Es gibt nichts einzustellen."
+        "description": "Stellt Glass Window, Glass Grid und Glass Button für alle Dashboards bereit. Es gibt nichts einzustellen."
       },
       "waste": {
         "title": "Müllabfuhr hinzufügen",

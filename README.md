@@ -4,15 +4,15 @@ Three Home Assistant dashboard cards in a **glass look** (translucent surface, l
 
 | Card | Type | What it shows |
 | --- | --- | --- |
-| **Glass Glance** | `custom:glass-glance-card` | Clock, weather and the next waste pickups at a glance |
+| **Glass Window** | `custom:glass-window-card` | Clock, weather and the next waste pickups at a glance (formerly *Glass Glance*, `custom:glass-glance-card` still works) |
 | **Glass Grid** | `custom:glass-grid-card` | Navigation buttons in one shared card, separated by hairlines, with horizontal spacers |
 | **Glass Button** | `custom:glass-button-card` | A single button as its own card; width adjustable in the Layout tab |
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/) ![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/glass_cards) [![Validate](https://github.com/davidniemanndn-lgtm/glass_cards/actions/workflows/validate.yml/badge.svg)](https://github.com/davidniemanndn-lgtm/glass_cards/actions/workflows/validate.yml)
 
 <p>
-  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/glance-day.png" alt="Glass Glance" width="480">
-  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/glance-night.png" alt="Glass Glance with night color" width="480">
+  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/window-day.png" alt="Glass Window" width="480">
+  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/window-night.png" alt="Glass Window with night color" width="480">
 </p>
 <p>
   <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/grid.png" alt="Glass Grid with spacer" width="380">
@@ -30,14 +30,14 @@ All cards have a full graphical editor and are loaded on every dashboard by the 
 2. Install **Glass Cards** and restart Home Assistant.
 3. *Settings → Devices & services → Add integration → Glass Cards* and choose
    - **Cards only** – just provides both cards, or
-   - **Waste pickup source** – additionally creates the sensor used by Glass Glance (see below). Either choice makes both cards available.
+   - **Waste pickup source** – additionally creates the sensor used by Glass Window (see below). Either choice makes both cards available.
 
 ### Manual
 Copy `custom_components/glass_cards` to `/config/custom_components/`, restart, then add the integration.
 
 ---
 
-## Glass Glance
+## Glass Window
 
 - **Top:** optional clock (seconds optional), next to it the current weather (condition, location, temperature, humidity) with the original Home Assistant weather icons. Tap opens the weather details. Without weather, the clock is centered.
 - **Below:** the next waste pickup in large type with its own icon and color, e.g. *"Altpapier in 5 Tagen"* (today / tomorrow / in two days / in N days), optionally followed by the date as *(DD.MM.YYYY)*, and the next few pickups as a row below (or to the right), each with its own icon and color.
@@ -55,9 +55,11 @@ The waste data comes from [Waste Collection Schedule](https://github.com/mampfes
 The day count is recalculated right after midnight. Several types on the same day (e.g. `"Altpapier, Bioabfall"`) are split into separate pickups. Use the option *Ignore (keywords)* to drop entries such as bulk containers when you use the calendar as source. For a Waste Collection Schedule **sensor**, the dates must be visible as attributes (`details_format: upcoming`, the default). The card can also read such a sensor directly.
 
 ```yaml
-type: custom:glass-glance-card
+type: custom:glass-window-card
 show_clock: true          # clock left of the weather
 clock_seconds: true
+clock_color: "#f4f4f5"     # optional; seconds are shown slightly darker
+clock_night: true         # clock follows the night color after sunset
 show_weather: true
 weather_entity: weather.home
 show_waste: true
@@ -72,7 +74,6 @@ date_format: auto         # auto (HA language/region) or a pattern like DD.MM.YY
 night_mode: true          # tint after sunset
 night_color: "#ff8c00"       # pick it in the editor or paste a hex value
 night_icons: false        # keep the colorful icons at night
-night_clock: false        # keep the clock color at night
 card_style: prism_auto    # prism_auto (auto) | prism (dark) | prism_light (light)
 radius: 12
 height: 0                 # minimum height in px, 0 = auto
@@ -94,7 +95,7 @@ types:
 
 `match` is a comma separated list of keywords (case-insensitive); the first matching row wins. `color` accepts the Home Assistant color names (blue, amber, green, grey, red, …) or any CSS color.
 
-**Day and night color:** texts are tinted in the day color (optional) and after sunset in the night color; icons and the clock only if *Tint icons* / *Tint clock* is on. Colors can also be overridden with card_mod:
+**Day and night color:** texts are tinted in the day color (optional) and after sunset in the night color; icons only if *Tint icons* is on. The clock has its own color (seconds slightly darker) and can follow the night color. Colors can also be overridden with card_mod:
 
 ```yaml
 card_mod:
@@ -201,7 +202,9 @@ Setup, options, entity and service names as well as the card editors and card te
 
 ## History
 
-This repository was called `waste_pickup` up to release 2026.12.7 (domain `waste_pickup`, card `custom:waste-pickup-card`). From 2026.12.8 on it is **Glass Cards** (domain `glass_cards`). To move over: remove the old *Waste Pickup* integration, install Glass Cards, add a waste pickup source again and change the card type to `custom:glass-glance-card`.
+This repository was called `waste_pickup` up to release 2026.12.7 (domain `waste_pickup`, card `custom:waste-pickup-card`). From 2026.12.8 on it is **Glass Cards** (domain `glass_cards`). To move over: remove the old *Waste Pickup* integration, install Glass Cards, add a waste pickup source again and change the card type to `custom:glass-window-card`.
+
+From 2026.12.26 on the clock/weather/waste card is called **Glass Window** (`custom:glass-window-card`); the former type `custom:glass-glance-card` keeps working.
 
 ## License
 

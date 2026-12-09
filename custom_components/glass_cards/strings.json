@@ -3,15 +3,15 @@
     "step": {
       "user": {
         "title": "Glass Cards",
-        "description": "What do you want to set up? The cards Glass Glance and Glass Grid are available on all dashboards after any setup.",
+        "description": "What do you want to set up? The cards Glass Window, Glass Grid and Glass Button are available on all dashboards after any setup.",
         "menu_options": {
           "cards": "Cards only",
-          "waste": "Waste pickup source (for Glass Glance)"
+          "waste": "Waste pickup source (for Glass Window)"
         }
       },
       "cards": {
         "title": "Cards only",
-        "description": "Provides Glass Glance and Glass Grid for all dashboards. Nothing to configure."
+        "description": "Provides Glass Window, Glass Grid and Glass Button for all dashboards. Nothing to configure."
       },
       "waste": {
         "title": "Add waste pickup",

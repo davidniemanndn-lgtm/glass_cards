@@ -1,5 +1,5 @@
 /*
- * Glass Glance – Uhr, Wetter und Müllabfuhr in einer Karte (Teil der Integration Glass Cards).
+ * Glass Window – Uhr, Wetter und Müllabfuhr in einer Karte (Teil der Integration Glass Cards).
  * Oben das aktuelle Wetter, darunter die nächste Leerung groß und weitere Leerungen klein daneben.
  * Beide Teile lassen sich im Editor ein- und ausblenden; der Müllteil auch nur für bestimmte Benutzer.
  * Glas-Look (weicher Verlauf, feiner Rand, weicher Schatten) wie die übrigen Karten von davidniemanndn-lgtm.
@@ -7,8 +7,9 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.25";
-  const CARD = "glass-glance-card";
+  const VERSION = "2026.12.26";
+  const CARD = "glass-window-card";
+  const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
   const DEFAULT_TYPES = [
     { match: "papier, paper", icon: "mdi:package-variant", color: "blue" },
@@ -19,7 +20,7 @@
   const FALLBACK = { icon: "mdi:trash-can", color: "grey" };
 
   const DEFAULTS = {
-    show_clock: false, clock_seconds: true, night_mode: false, night_color: "#ff8c00", night_icons: false, night_clock: false, show_weather: true, show_waste: true, days: 14, count: 3,
+    show_clock: false, clock_seconds: true, night_mode: false, night_color: "#ff8c00", night_icons: false, clock_color: "", clock_night: false, show_weather: true, show_waste: true, days: 14, count: 3,
     card_style: "prism_auto", height: 0, radius: 12, show_date: true, more_position: "below", more_names: false,
   };
 
@@ -509,7 +510,7 @@
     }
   `;
 
-  class WastePickupCard extends HTMLElement {
+  class GlassWindowCard extends HTMLElement {
     static getConfigElement() { return document.createElement(`${CARD}-editor`); }
 
     static getStubConfig(hass) {
@@ -679,8 +680,11 @@
         if (c.night_icons) night += `--wp-weather-icon:${nc};`;
         night += `--wp-text:${nc};`;
         if (c.night_icons) night += `--wp-icon:${nc};`;
-        if (c.night_clock) night += `--wp-clock-text:${nc};--wp-clock-muted:${nc};`;
       }
+      // Uhr: eigene Farbe; nachts optional die Nachtfarbe; Sekunden etwas dunkler
+      const clockNight = c.clock_night ?? c.night_clock;
+      const clk = tint?.night && clockNight ? colorOf(tint.color) : c.clock_color ? colorOf(c.clock_color) : null;
+      if (clk) night += `--wp-clock-text:${clk};--wp-clock-muted:color-mix(in srgb, ${clk} 70%, #000);`;
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
       glassLight(this.shadowRoot.querySelector("ha-card"));
       this.shadowRoot.querySelectorAll("[data-more]").forEach((el) =>
@@ -694,7 +698,7 @@
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben (Tag und Nacht)", night_clock: "Uhr einfärben (Tag und Nacht)", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
+      sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben (Tag und Nacht)", clock_title: "Uhr", clock_color: "Uhrfarbe (Feld anklicken oder Hex-Wert eingeben; Sekunden etwas dunkler)", clock_reset: "Designfarbe verwenden", clock_night: "Nachtfarbe folgen (nach Sonnenuntergang in der Nachtfarbe)", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
@@ -706,7 +710,7 @@
       styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
-      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", night_clock: "Tint clock (day and night)", night_color: "Night color (click the swatch or enter a hex value)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
+      sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", clock_title: "Clock", clock_color: "Clock color (click the swatch or enter a hex value; seconds slightly darker)", clock_reset: "Use theme color", clock_night: "Follow night color (after sunset)", night_color: "Night color (click the swatch or enter a hex value)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
@@ -719,7 +723,7 @@
     },
   };
 
-  class WastePickupCardEditor extends HTMLElement {
+  class GlassWindowCardEditor extends HTMLElement {
     setConfig(config) {
       this._config = { ...DEFAULTS, ...config };
       if (!Array.isArray(this._config.types) || !this._config.types.length) this._config.types = DEFAULT_TYPES.map((x) => ({ ...x }));
@@ -782,8 +786,36 @@
     _nightMoreSchema() {
       return [
         { name: "night_icons", selector: { boolean: {} } },
-        { name: "night_clock", selector: { boolean: {} } },
       ];
+    }
+
+    /** Uhr: Farbfeld + Hex, Knopf „Designfarbe verwenden“ (zurücksetzen) und Schalter „Nachtfarbe folgen“ */
+    _clockBox(l) {
+      const box = document.createElement("div");
+      const head = document.createElement("div");
+      head.className = "sub";
+      head.textContent = l.clock_title;
+      this._clockColor = colorRow(l.clock_color, this._config.clock_color || "#f4f4f5", (v) => this._update({ ...this._config, clock_color: v }));
+      const reset = document.createElement("button");
+      reset.textContent = l.clock_reset;
+      reset.style.cssText = "margin: 2px 0 6px; padding: 4px 10px; font-size: 13px;";
+      reset.addEventListener("click", () => {
+        const { clock_color, ...rest } = this._config;
+        this._update(rest);
+        this._syncClock();
+      });
+      this._clockForm = this._form([{ name: "clock_night", selector: { boolean: {} } }], this._config, (v) => {
+        const { night_clock, ...rest } = this._config;
+        this._update({ ...rest, clock_night: !!v.clock_night });
+      });
+      box.append(head, this._clockColor, reset, this._clockForm);
+      return box;
+    }
+
+    _syncClock() {
+      if (!this._clockColor) return;
+      this._clockColor.setValue(this._config.clock_color || "#f4f4f5");
+      this._clockForm.data = { ...this._config, clock_night: !!(this._config.clock_night ?? this._config.night_clock) };
     }
 
     _typeSchema() {
@@ -816,6 +848,7 @@
         this._main.data = this._config;
         nightSync(this);
         if (this._nightMore) this._nightMore.data = this._config;
+        this._syncClock();
         this._typeForms.forEach((f, i) => { f.data = types[i]; });
         return;
       }
@@ -843,7 +876,8 @@
       this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, types: this._config.types }));
       root.querySelector(".main").appendChild(this._main);
       this._nightMore = this._form(this._nightMoreSchema(), this._config, (v) => this._update({ ...this._config, ...v }));
-      root.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb), [this._nightMore]));
+      root.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb), [this._nightMore, this._clockBox(l)]));
+      this._syncClock();
 
       const list = root.querySelector(".list");
       this._typeForms = types.map((tp, i) => {
@@ -893,14 +927,15 @@
     }
   }
 
-  if (!customElements.get(CARD)) customElements.define(CARD, WastePickupCard);
-  if (!customElements.get(`${CARD}-editor`)) customElements.define(`${CARD}-editor`, WastePickupCardEditor);
+  if (!customElements.get(CARD)) customElements.define(CARD, GlassWindowCard);
+  if (!customElements.get(`${CARD}-editor`)) customElements.define(`${CARD}-editor`, GlassWindowCardEditor);
+  if (!customElements.get(LEGACY)) customElements.define(LEGACY, class extends GlassWindowCard {});
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === CARD)) {
     window.customCards.push({
-      type: CARD, name: "Glass Glance", preview: true,
+      type: CARD, name: "Glass Window", preview: true,
       description: "Uhr, Wetter und Müllabfuhr auf einen Blick, im Glas-Look",
     });
   }
-  console.info(`%c GLASS-GLANCE %c ${VERSION} `, "background:#4ade80;color:#052e16;border-radius:3px 0 0 3px", "background:#1e2024;color:#86efac;border-radius:0 3px 3px 0");
+  console.info(`%c GLASS-WINDOW %c ${VERSION} `, "background:#4ade80;color:#052e16;border-radius:3px 0 0 3px", "background:#1e2024;color:#86efac;border-radius:0 3px 3px 0");
 })();

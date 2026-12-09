@@ -1,6 +1,6 @@
 """Glass Cards – Dashboard-Karten im Glas-Look.
 
-Glass Glance: Uhr, Wetter und Müllabfuhr auf einen Blick (mit Sensor „Nächste Leerung“).
+Glass Window: Uhr, Wetter und Müllabfuhr auf einen Blick (mit Sensor „Nächste Leerung“).
 Glass Grid / Glass Button: Navigations-Buttons, als gemeinsame Karte oder einzeln.
 Zentrale Nachtfarbe: Entität „Design“ des Karten-Eintrags, änderbar per Dienst glass_cards.set_night
 (der Karteneditor ruft ihn auf, wenn „Zentrale Nachtfarbe verwenden“ an ist).

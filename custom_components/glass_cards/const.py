@@ -15,7 +15,7 @@ DEFAULT_HORIZON = 28
 CALENDAR_REFRESH_MINUTES = 30
 
 URL_BASE = "/glass_cards_static"
-JS_FILES = ["glass-glance-card.js", "glass-grid-card.js"]
+JS_FILES = ["glass-window-card.js", "glass-grid-card.js"]
 
 # Zentrale Nachtfarbe (in den Optionen des Karten-Eintrags gespeichert)
 CONF_NIGHT_MODE = "night_mode"
