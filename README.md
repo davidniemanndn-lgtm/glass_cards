@@ -8,11 +8,22 @@ Three Home Assistant dashboard cards in a **glass look** (translucent surface, l
 | **Glass Grid** | `custom:glass-grid-card` | Navigation buttons in one shared card, separated by hairlines, with horizontal spacers |
 | **Glass Button** | `custom:glass-button-card` | A single button as its own card; width adjustable in the Layout tab |
 
-![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/glass_cards)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/) ![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/glass_cards) [![Validate](https://github.com/davidniemanndn-lgtm/glass_cards/actions/workflows/validate.yml/badge.svg)](https://github.com/davidniemanndn-lgtm/glass_cards/actions/workflows/validate.yml)
+
+<p>
+  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/glance-day.png" alt="Glass Glance" width="480">
+  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/glance-night.png" alt="Glass Glance with night color" width="480">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/grid.png" alt="Glass Grid with spacer" width="380">
+  <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/buttons.png" alt="Glass Button, day and night color" width="460">
+</p>
 
 All cards have a full graphical editor and are loaded on every dashboard by the integration, so no dashboard resource is needed.
 
 ## Installation
+
+> Glass Cards is not (yet) part of the HACS default store. Add it as a custom repository as shown below.
 
 ### HACS (custom repository)
 1. HACS → ⋮ → *Custom repositories* → add `https://github.com/davidniemanndn-lgtm/glass_cards`, type *Integration*.
@@ -56,7 +67,8 @@ days: 14                  # window for the further pickups
 count: 3                  # number of further pickups
 more_position: below      # below | side
 more_names: false         # show type names next to the icons
-show_date: true           # date as (DD.MM.YYYY) after "in N days"
+show_date: true           # date in brackets after "in N days"
+date_format: auto         # auto (HA language/region) or a pattern like DD.MM.YYYY, MM/DD/YYYY, ddd, DD.MM., D. MMMM
 night_mode: true          # tint after sunset
 night_color: "#ff8c00"       # pick it in the editor or paste a hex value
 night_icons: false        # keep the colorful icons at night
@@ -175,7 +187,15 @@ In all editors the night color is a color swatch (opens a color picker) with its
 
 ### Colors: day, night and central
 
+<img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/editor-colors.png" alt="Colors block in the card editor (German UI)" width="420">
+
 Every editor has a **Colors** block: an optional **day color** (otherwise the HA theme color is used), the **night color** after sunset, each with a color swatch and its hex value. The integration creates the entity `sensor.glass_cards_design` (attributes `day_mode`, `day_color`, `night_mode`, `night_color`). Switch on **Use central colors** in any Glass card and its color settings edit these central values instead of the card's own ones. The editor preview shows the new color right away; the central value changes when you **save** the card (Cancel discards it), and every card with the switch follows. Each change carries a timestamp, so an older card config never overwrites a newer central value. From automations you can use the service `glass_cards.set_night` (`day_mode`, `day_color`, `night_mode`, `night_color`).
+
+---
+
+## Languages
+
+Setup, options, entity and service names as well as the card editors and card texts are available in **English** and **German** (following the user's Home Assistant language; other languages fall back to English). Weather conditions use Home Assistant's own translations; waste type names come from Waste Collection Schedule as they are.
 
 ---
 
