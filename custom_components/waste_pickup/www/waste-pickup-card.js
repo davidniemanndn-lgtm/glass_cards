@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.3";
+  const VERSION = "2026.12.4";
   const CARD = "waste-pickup-card";
 
   const DEFAULT_TYPES = [
@@ -214,10 +214,10 @@
     /* Uhr links neben dem Wetter, Sekunden klein hochgestellt; Farbe per --wp-clock-text / --wp-clock-muted */
     .clock {
       flex: 0 0 auto; display: flex; align-items: flex-start; gap: 3px; line-height: 1;
-      font-size: 36px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.5px;
+      font-size: 46px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.5px;
       color: var(--wp-clock-text, var(--pz-text));
     }
-    .clock .ss { font-size: 13px; font-weight: 400; margin-top: 2px; color: var(--wp-clock-muted, var(--pz-muted)); }
+    .clock .ss { font-size: 15px; font-weight: 400; margin-top: 2px; color: var(--wp-clock-muted, var(--pz-muted)); }
     .vsep { flex: 0 0 1px; align-self: stretch; margin: 2px 2px; background: linear-gradient(transparent, rgba(255, 255, 255, 0.12), transparent); }
     ha-card.card.light .vsep { background: linear-gradient(transparent, #cbd5e1, transparent); }
     .sec.waste { --tc: var(--wp-text, var(--pz-text)); --mc: var(--wp-muted, var(--pz-muted)); --ic: var(--wp-icon, var(--c)); }
@@ -232,12 +232,9 @@
       box-shadow: var(--pz-inset), 0 0 0 1.5px color-mix(in srgb, var(--ic) 60%, transparent);
     }
     .ic ha-icon { --mdc-icon-size: 26px; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ic) 80%, transparent)); }
-    /* Müll: Symbol wie bei Mushroom – farbiges Symbol auf leicht getöntem Kreis */
-    .sec.waste .ic {
-      width: 42px; height: 42px; box-shadow: none;
-      background: color-mix(in srgb, var(--ic) 20%, transparent);
-    }
-    .sec.waste .ic ha-icon { --mdc-icon-size: 24px; filter: none; }
+    /* Müll: schlichtes farbiges Symbol wie in der alten Karte (ohne Kreis, Ring und Schein) */
+    .sec.waste .ic { width: 32px; height: 32px; border-radius: 0; background: none; box-shadow: none; }
+    .sec.waste .ic ha-icon { --mdc-icon-size: 28px; filter: none; }
     .txt { min-width: 0; }
     .big { font-size: 22px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { font-size: 13px; color: var(--mc); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -267,8 +264,8 @@
       .main { gap: 10px; }
       .ic { width: 40px; height: 40px; }
       .wx { width: 42px; height: 42px; }
-      .clock { font-size: 26px; }
-      .clock .ss { font-size: 11px; }
+      .clock { font-size: 32px; }
+      .clock .ss { font-size: 12px; }
       .has-clock .wbox { gap: 8px; }
       .has-clock .wbox .main { gap: 8px; }
       .has-clock .wbox .sub { display: none; }
