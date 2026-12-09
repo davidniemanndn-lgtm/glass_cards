@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.4";
+  const VERSION = "2026.12.5";
   const CARD = "waste-pickup-card";
 
   const DEFAULT_TYPES = [
@@ -19,8 +19,8 @@
   const FALLBACK = { icon: "mdi:trash-can", color: "grey" };
 
   const DEFAULTS = {
-    show_clock: false, clock_seconds: true, show_weather: true, show_waste: true, days: 14, count: 2,
-    card_style: "prism_auto", height: 0, radius: 12, show_date: true,
+    show_clock: false, clock_seconds: true, show_weather: true, show_waste: true, days: 14, count: 3,
+    card_style: "prism_auto", height: 0, radius: 12, show_date: true, more_position: "below", more_names: false,
   };
 
   // Farbnamen (wie im Farbwähler von HA) → Prism-Töne
@@ -258,6 +258,10 @@
     .row ha-icon { --mdc-icon-size: 19px; flex: 0 0 auto; color: var(--ic); }
     .row .n { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .row .d { color: var(--mc); flex: 0 0 auto; }
+    /* weitere Leerungen als Zeile unter der nächsten Leerung */
+    .sec.waste.below { flex-wrap: wrap; row-gap: 10px; }
+    .sec.waste.below .more { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-around; gap: 6px 14px; padding: 8px 12px; }
+    .sec.waste.below .row .d { color: var(--tc); }
     @container (max-width: 440px) {
       .big, .side .big { font-size: 18px; }
       .sec.waste .sub { display: none; }
@@ -390,7 +394,7 @@
       }
       const s = styleFor(first.type, types);
       const date = new Date(`${first.date}T12:00:00`).toLocaleDateString(lang, { weekday: "short", day: "2-digit", month: "2-digit" });
-      return `<div class="sec waste" style="--c:${s.color}">
+      return `<div class="sec waste${c.more_position === "side" ? "" : " below"}" style="--c:${s.color}">
           <div class="main">
             <div class="ic"><ha-icon icon="${esc(s.icon)}"></ha-icon></div>
             <div class="txt">
@@ -400,7 +404,7 @@
           </div>
           ${rest.length ? `<div class="more">${rest.map((i) => {
             const rs = styleFor(i.type, types);
-            return `<div class="row" style="--c:${rs.color}" title="${esc(i.type)}"><ha-icon icon="${esc(rs.icon)}"></ha-icon><span class="n">${esc(rs.name)}</span><span class="d">${esc(t.days(i.days))}</span></div>`;
+            return `<div class="row" style="--c:${rs.color}" title="${esc(i.type)}"><ha-icon icon="${esc(rs.icon)}"></ha-icon>${c.more_names ? `<span class="n">${esc(rs.name)}</span>` : ""}<span class="d">${esc(t.days(i.days))}</span></div>`;
           }).join("")}</div>` : ""}
         </div>`;
     }
@@ -436,7 +440,7 @@
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Waste Pickup oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
       days: "Zeitraum (Tage)", count: "Anzahl weitere Leerungen",
-      card_style: "Design", height: "Mindesthöhe (px, 0 = automatisch)", radius: "Eckenradius (px)", show_date: "Datum der nächsten Leerung anzeigen",
+      card_style: "Design", height: "Mindesthöhe (px, 0 = automatisch)", radius: "Eckenradius (px)", show_date: "Datum der nächsten Leerung anzeigen", more_position: "Weitere Leerungen", more_names: "Namen der weiteren Leerungen anzeigen", pos: [["below", "unter der nächsten Leerung"], ["side", "rechts daneben"]],
       match: "Erkennen an (Stichwörter, kommagetrennt)", name: "Anzeigename (optional)", icon: "Symbol", color: "Farbe",
       types: "Abfallarten", add: "Abfallart hinzufügen", reset: "Standard wiederherstellen",
       hint: "Die erste passende Zeile gilt. Groß-/Kleinschreibung egal.",
@@ -448,7 +452,7 @@
       show_waste: "Show waste pickup", entity: "Waste entity (Waste Pickup or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
       days: "Window (days)", count: "Number of further pickups",
-      card_style: "Style", height: "Minimum height (px, 0 = auto)", radius: "Corner radius (px)", show_date: "Show date of next pickup",
+      card_style: "Style", height: "Minimum height (px, 0 = auto)", radius: "Corner radius (px)", show_date: "Show date of next pickup", more_position: "Further pickups", more_names: "Show names of further pickups", pos: [["below", "below the next pickup"], ["side", "to the right"]],
       match: "Match (keywords, comma separated)", name: "Display name (optional)", icon: "Icon", color: "Color",
       types: "Waste types", add: "Add waste type", reset: "Restore defaults",
       hint: "The first matching row wins. Case does not matter.",
@@ -499,6 +503,8 @@
             { name: "count", selector: { number: { min: 0, max: 6, step: 1, mode: "box" } } },
           ] },
           { name: "show_date", selector: { boolean: {} } },
+          { name: "more_position", selector: { select: { mode: "dropdown", options: l.pos.map(([value, label]) => ({ value, label })) } } },
+          { name: "more_names", selector: { boolean: {} } },
         ] },
         { type: "expandable", name: "", title: l.sec_look, flatten: true, schema: [
           { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },

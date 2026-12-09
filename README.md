@@ -5,7 +5,7 @@ A small Home Assistant integration with its own dashboard card that shows **the 
 ![type](https://img.shields.io/badge/HACS-Custom-orange) ![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/waste_pickup)
 
 - **Top:** optional clock (seconds optional), next to it the current weather (condition, location, temperature, humidity). Tap opens the weather details.
-- **Below:** the next pickup in large type with its own icon and color, e.g. *"Altpapier in 5 Tagen"* (today / tomorrow / in two days / in N days), and the next few pickups within a time window (default 14 days) in small type next to it, each with its own type, icon and color.
+- **Below:** the next pickup in large type with its own icon and color, e.g. *"Altpapier in 5 Tagen"* (today / tomorrow / in two days / in N days), and the next few pickups within a time window (default 14 days) in a row below it (or next to it), each with its own icon and color, optionally with its name.
 - Clock, weather and waste can each be shown or hidden; the waste part can be limited to selected users.
 - Fully configurable in the graphical card editor, including the mapping of waste types to icons and colors.
 
@@ -49,7 +49,9 @@ show_weather: true
 show_waste: true
 waste_users: []          # user IDs; empty = everyone
 days: 14                 # window for the small list
-count: 2                 # number of further pickups
+count: 3                 # number of further pickups
+more_position: below     # below | side
+more_names: false        # show type names next to the icons
 show_date: true
 card_style: prism_auto   # prism | prism_light | prism_auto
 radius: 12
