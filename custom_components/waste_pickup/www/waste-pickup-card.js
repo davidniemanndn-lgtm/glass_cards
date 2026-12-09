@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.1";
+  const VERSION = "2026.12.3";
   const CARD = "waste-pickup-card";
 
   const DEFAULT_TYPES = [
@@ -19,7 +19,7 @@
   const FALLBACK = { icon: "mdi:trash-can", color: "grey" };
 
   const DEFAULTS = {
-    show_weather: true, show_waste: true, days: 14, count: 2,
+    show_clock: false, clock_seconds: true, show_weather: true, show_waste: true, days: 14, count: 2,
     card_style: "prism_auto", height: 0, radius: 12, show_date: true,
   };
 
@@ -208,7 +208,18 @@
     /* Farben je Teil; per card_mod überschreibbar (z. B. orange am Abend):
        --wp-weather-text/-icon/-muted für das Wetter, --wp-text/-icon/-muted für den Müll */
     .sec { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 12px 0; box-sizing: border-box; }
-    .sec.weather { --tc: var(--wp-weather-text, var(--pz-text)); --mc: var(--wp-weather-muted, var(--pz-muted)); --ic: var(--wp-weather-icon, var(--c)); cursor: pointer; }
+    .sec.weather { --tc: var(--wp-weather-text, var(--pz-text)); --mc: var(--wp-weather-muted, var(--pz-muted)); --ic: var(--wp-weather-icon, var(--c)); }
+    .wbox { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+    .wbox[data-more] { cursor: pointer; }
+    /* Uhr links neben dem Wetter, Sekunden klein hochgestellt; Farbe per --wp-clock-text / --wp-clock-muted */
+    .clock {
+      flex: 0 0 auto; display: flex; align-items: flex-start; gap: 3px; line-height: 1;
+      font-size: 36px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.5px;
+      color: var(--wp-clock-text, var(--pz-text));
+    }
+    .clock .ss { font-size: 13px; font-weight: 400; margin-top: 2px; color: var(--wp-clock-muted, var(--pz-muted)); }
+    .vsep { flex: 0 0 1px; align-self: stretch; margin: 2px 2px; background: linear-gradient(transparent, rgba(255, 255, 255, 0.12), transparent); }
+    ha-card.card.light .vsep { background: linear-gradient(transparent, #cbd5e1, transparent); }
     .sec.waste { --tc: var(--wp-text, var(--pz-text)); --mc: var(--wp-muted, var(--pz-muted)); --ic: var(--wp-icon, var(--c)); }
     .sep { height: 1px; background: linear-gradient(90deg, transparent, var(--pz-ring) 15%, var(--pz-ring) 85%, transparent); }
     ha-card.card:not(.light) .sep { background: linear-gradient(90deg, transparent, rgba(255,255,255,.08) 15%, rgba(255,255,255,.08) 85%, transparent); }
@@ -221,6 +232,12 @@
       box-shadow: var(--pz-inset), 0 0 0 1.5px color-mix(in srgb, var(--ic) 60%, transparent);
     }
     .ic ha-icon { --mdc-icon-size: 26px; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ic) 80%, transparent)); }
+    /* Müll: Symbol wie bei Mushroom – farbiges Symbol auf leicht getöntem Kreis */
+    .sec.waste .ic {
+      width: 42px; height: 42px; box-shadow: none;
+      background: color-mix(in srgb, var(--ic) 20%, transparent);
+    }
+    .sec.waste .ic ha-icon { --mdc-icon-size: 24px; filter: none; }
     .txt { min-width: 0; }
     .big { font-size: 22px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { font-size: 13px; color: var(--mc); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -250,6 +267,11 @@
       .main { gap: 10px; }
       .ic { width: 40px; height: 40px; }
       .wx { width: 42px; height: 42px; }
+      .clock { font-size: 26px; }
+      .clock .ss { font-size: 11px; }
+      .has-clock .wbox { gap: 8px; }
+      .has-clock .wbox .main { gap: 8px; }
+      .has-clock .wbox .sub { display: none; }
       .ic ha-icon { --mdc-icon-size: 22px; }
       /* schmal (Handy): weitere Leerungen als Zeile unter der großen Anzeige */
       .sec.waste { flex-wrap: wrap; row-gap: 8px; }
@@ -293,13 +315,48 @@
     }
     getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
 
+    connectedCallback() {
+      this._tick();
+      // Uhr: auf die volle Sekunde ausrichten, dann jede Sekunde nur den Text tauschen
+      if (!this._timer) {
+        this._timer = setTimeout(() => {
+          this._tick();
+          this._timer = setInterval(() => this._tick(), 1000);
+        }, 1000 - (Date.now() % 1000));
+      }
+    }
+
+    disconnectedCallback() {
+      clearTimeout(this._timer);
+      clearInterval(this._timer);
+      this._timer = null;
+    }
+
+    _tick() {
+      const root = this.shadowRoot;
+      const hm = root?.querySelector(".clock .hm");
+      if (!hm) return;
+      const now = new Date();
+      const tf = this._hass?.locale?.time_format;
+      const hour12 = tf === "12" ? true : tf === "24" ? false : undefined;
+      hm.textContent = now.toLocaleTimeString(this._hass?.locale?.language || "de", { hour: "2-digit", minute: "2-digit", hour12 });
+      const ss = root.querySelector(".clock .ss");
+      if (ss) ss.textContent = String(now.getSeconds()).padStart(2, "0");
+    }
+
     _weatherHtml() {
       const c = this._config;
       const t = tr(this._hass);
+      const clock = c.show_clock
+        ? `<div class="clock"><span class="hm"></span>${c.clock_seconds !== false ? '<span class="ss"></span>' : ""}</div>`
+        : "";
+      if (c.show_weather === false) return `<div class="sec weather">${clock}</div>`;
+      const wrap = (inner, color, more) =>
+        `<div class="sec weather${clock ? " has-clock" : ""}" style="--c:${color}">${clock}${clock ? '<div class="vsep"></div>' : ""}<div class="wbox"${more ? ` data-more="${esc(more)}"` : ""}>${inner}</div></div>`;
       const st = this._hass.states[c.weather_entity];
       if (!st) {
-        return `<div class="sec weather" style="--c:${PALETTE.grey}"><div class="main"><div class="ic"><ha-icon icon="mdi:weather-cloudy-alert"></ha-icon></div>
-          <div class="txt"><div class="big">${esc(c.weather_entity ? `${c.weather_entity}: ${t.unavailable}` : t.noentity)}</div></div></div></div>`;
+        return wrap(`<div class="main"><div class="ic"><ha-icon icon="mdi:weather-cloudy-alert"></ha-icon></div>
+          <div class="txt"><div class="big">${esc(c.weather_entity ? `${c.weather_entity}: ${t.unavailable}` : t.noentity)}</div></div></div>`, PALETTE.grey, "");
       }
       const [icon, color] = WEATHER[st.state] || ["mdi:weather-cloudy", PALETTE.grey];
       const svg = weatherSvg(st.state, this._hass.states["sun.sun"]?.state === "below_horizon");
@@ -311,11 +368,11 @@
         ? (this._hass.formatEntityAttributeValue ? this._hass.formatEntityAttributeValue(st, "temperature") : `${a.temperature} ${a.temperature_unit || "°C"}`)
         : "";
       const hum = a.humidity !== undefined && a.humidity !== null ? `${Math.round(a.humidity)} %` : "";
-      return `<div class="sec weather" data-more="${esc(c.weather_entity)}" style="--c:${color}">
+      return wrap(`
           <div class="main">${iconHtml}
             <div class="txt"><div class="big">${esc(cond)}</div>${name ? `<div class="sub">${esc(name)}</div>` : ""}</div></div>
-          <div class="side"><div class="big">${esc(temp)}</div>${hum ? `<div class="sub"><ha-icon icon="mdi:water-percent"></ha-icon>${esc(hum)}</div>` : ""}</div>
-        </div>`;
+          <div class="side"><div class="big">${esc(temp)}</div>${hum ? `<div class="sub"><ha-icon icon="mdi:water-percent"></ha-icon>${esc(hum)}</div>` : ""}</div>`,
+        color, c.weather_entity);
     }
 
     _wasteHtml() {
@@ -356,7 +413,7 @@
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       const c = this._config;
       const parts = [];
-      if (c.show_weather !== false) parts.push(this._weatherHtml());
+      if (c.show_weather !== false || c.show_clock) parts.push(this._weatherHtml());
       if (wasteVisible(c, this._hass)) parts.push(this._wasteHtml());
       // Nichts sichtbar (z. B. Müll nur für andere Benutzer): Karte ausblenden, außer im Editor
       const editing = !!this.closest?.("hui-card-preview") || this.preview;
@@ -370,13 +427,14 @@
         el.addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", {
           detail: { entityId: el.dataset.more }, bubbles: true, composed: true,
         }))));
+      this._tick();
     }
   }
 
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      sec_weather: "Wetter", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
+      sec_weather: "Uhr und Wetter", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Waste Pickup oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
@@ -388,7 +446,7 @@
       styles: [["prism_auto", "Prism automatisch (hell/dunkel wie HA)"], ["prism", "Prism dunkel"], ["prism_light", "Prism hell"]],
     },
     en: {
-      sec_weather: "Weather", sec_waste: "Waste pickup", sec_look: "Appearance",
+      sec_weather: "Clock and weather", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Waste Pickup or Waste Collection Schedule)",
       waste_users: "Waste pickup only for these users (empty = everyone)",
@@ -430,6 +488,7 @@
       (this._config.waste_users || []).forEach((id) => { if (!users.some((u) => u.value === id)) users.push({ value: id, label: id }); });
       return [
         { type: "expandable", name: "", title: l.sec_weather, flatten: true, expanded: true, schema: [
+          { type: "grid", name: "", schema: [{ name: "show_clock", selector: { boolean: {} } }, { name: "clock_seconds", selector: { boolean: {} } }] },
           { name: "show_weather", selector: { boolean: {} } },
           { name: "weather_entity", selector: { entity: { domain: "weather" } } },
           { name: "weather_name", selector: { text: {} } },

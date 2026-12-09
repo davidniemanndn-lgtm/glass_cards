@@ -4,9 +4,9 @@ A small Home Assistant integration with its own dashboard card that shows **the 
 
 ![type](https://img.shields.io/badge/HACS-Custom-orange) ![version](https://img.shields.io/github/v/release/davidniemanndn-lgtm/waste_pickup)
 
-- **Top:** current weather (condition, location, temperature, humidity). Tap opens the weather details.
+- **Top:** optional clock (seconds optional), next to it the current weather (condition, location, temperature, humidity). Tap opens the weather details.
 - **Below:** the next pickup in large type with its own icon and color, e.g. *"Altpapier in 5 Tagen"* (today / tomorrow / in two days / in N days), and the next few pickups within a time window (default 14 days) in small type next to it, each with its own type, icon and color.
-- Weather and waste can each be shown or hidden; the waste part can be limited to selected users.
+- Clock, weather and waste can each be shown or hidden; the waste part can be limited to selected users.
 - Fully configurable in the graphical card editor, including the mapping of waste types to icons and colors.
 
 The data comes from the [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule) integration, which must already be set up.
@@ -43,6 +43,8 @@ Add the card **Waste Pickup** from the card picker, or in YAML:
 type: custom:waste-pickup-card
 weather_entity: weather.home
 entity: sensor.waste_next_pickup
+show_clock: true          # clock left of the weather
+clock_seconds: true
 show_weather: true
 show_waste: true
 waste_users: []          # user IDs; empty = everyone
@@ -78,6 +80,7 @@ The text and icon colors can be overridden with CSS variables, e.g. for an orang
 card_mod:
   style: |
     ha-card {
+      --wp-clock-text: darkorange;     /* clock */
       --wp-weather-text: darkorange;   /* weather part */
       --wp-weather-icon: darkorange;
       --wp-text: darkorange;           /* waste part */
@@ -85,7 +88,7 @@ card_mod:
     }
 ```
 
-Also available: `--wp-weather-muted` and `--wp-muted` for the secondary text.
+Also available: `--wp-clock-muted`, `--wp-weather-muted` and `--wp-muted` for the secondary text.
 
 ## License
 
