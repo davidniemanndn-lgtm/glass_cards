@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.20";
+  const VERSION = "2026.12.21";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -386,7 +386,7 @@
       --sp-line: rgba(255, 255, 255, 0.45);
     }
     ha-card.card.light .spacer { --sp-line: rgba(71, 85, 105, 0.55); }
-    .spacer::before, .spacer::after { content: ""; flex: 1; height: 1px; box-shadow: 0 0 6px color-mix(in srgb, var(--sp-line) 50%, transparent); }
+    .spacer::before, .spacer::after { content: ""; flex: 1; height: 2px; border-radius: 1px; box-shadow: 0 0 6px color-mix(in srgb, var(--sp-line) 50%, transparent); }
     .spacer::before { background: linear-gradient(90deg, transparent, var(--sp-line) 30%, var(--sp-line)); }
     .spacer::after { background: linear-gradient(90deg, var(--sp-line), var(--sp-line) 70%, transparent); }
     .spacer:not(.titled) { gap: 0; }
