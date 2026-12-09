@@ -1,28 +1,50 @@
 """Glass Cards – Dashboard-Karten im Glas-Look.
 
 Glass Glance: Uhr, Wetter und Müllabfuhr auf einen Blick (mit Sensor „Nächste Leerung“).
-Glass Grid: Navigations-Buttons in einer gemeinsamen Karte mit dezenten Linien und Trennern.
+Glass Grid / Glass Button: Navigations-Buttons, als gemeinsame Karte oder einzeln.
+Zentrale Nachtfarbe: Entität „Design“ des Karten-Eintrags, änderbar per Dienst glass_cards.set_night
+(der Karteneditor ruft ihn auf, wenn „Zentrale Nachtfarbe verwenden“ an ist).
 """
 from __future__ import annotations
 
 from pathlib import Path
+import re
+
+import voluptuous as vol
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_KIND, DOMAIN, JS_FILES, KIND_CARDS, URL_BASE
+from .const import (
+    CONF_KIND,
+    CONF_NIGHT_COLOR,
+    CONF_NIGHT_MODE,
+    DOMAIN,
+    JS_FILES,
+    KIND_CARDS,
+    SIGNAL_DESIGN,
+    URL_BASE,
+)
 
 PLATFORMS = ["sensor"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _cards_entry(hass: HomeAssistant) -> ConfigEntry | None:
+    return next((e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get(CONF_KIND) == KIND_CARDS), None)
+
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Beide Karten bereitstellen und in allen Dashboards laden (keine Dashboard-Ressource nötig)."""
+    """Karten bereitstellen und laden, Dienst anlegen, Karten-Eintrag (zentrale Einstellungen) sicherstellen."""
     www_path = Path(__file__).parent / "www"
     integration = await async_get_integration(hass, DOMAIN)
     version = integration.version or "0"
@@ -31,17 +53,41 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     for name in JS_FILES:
         add_extra_js_url(hass, f"{URL_BASE}/{name}?v={version}")
+
+    async def set_night(call: ServiceCall) -> None:
+        entry = _cards_entry(hass)
+        if entry is None:
+            raise ServiceValidationError("Glass Cards: Karten-Eintrag fehlt.")
+        options = dict(entry.options)
+        if CONF_NIGHT_MODE in call.data:
+            options[CONF_NIGHT_MODE] = call.data[CONF_NIGHT_MODE]
+        if CONF_NIGHT_COLOR in call.data:
+            options[CONF_NIGHT_COLOR] = call.data[CONF_NIGHT_COLOR].lower()
+        hass.config_entries.async_update_entry(entry, options=options)
+        async_dispatcher_send(hass, SIGNAL_DESIGN)
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_night",
+        set_night,
+        schema=vol.Schema(
+            {
+                vol.Optional(CONF_NIGHT_MODE): cv.boolean,
+                vol.Optional(CONF_NIGHT_COLOR): vol.All(cv.string, vol.Match(_HEX)),
+            }
+        ),
+    )
+
+    if _cards_entry(hass) is None:
+        hass.async_create_task(
+            hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data={})
+        )
     return True
 
 
-def _is_cards(entry: ConfigEntry) -> bool:
-    return entry.data.get(CONF_KIND) == KIND_CARDS
-
-
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    if _is_cards(entry):
-        return True
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if entry.data.get(CONF_KIND) != KIND_CARDS:
+        entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -51,6 +97,4 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    if _is_cards(entry):
-        return True
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

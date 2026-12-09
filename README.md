@@ -158,6 +158,10 @@ night_color: "#ff8c00"
 
 In all editors the night color is a color swatch (opens a color picker) with its hex value next to it, so you can copy the value to another card.
 
+### Central night color
+
+The integration creates the entity `sensor.glass_cards_design` (state: the central night color as hex; attributes `night_mode`, `night_color`). Switch on **Use central night color** in any Glass card and its night switch and color swatch edit this central value instead of the card's own one, so every card with the switch follows at once. From automations you can use the service `glass_cards.set_night` (`night_mode`, `night_color`).
+
 ---
 
 ## History

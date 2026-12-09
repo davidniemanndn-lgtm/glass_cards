@@ -17,13 +17,22 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
 from .const import (
     CALENDAR_REFRESH_MINUTES,
     CONF_EXCLUDE,
     CONF_HORIZON,
+    CONF_KIND,
+    CONF_NIGHT_COLOR,
+    CONF_NIGHT_MODE,
     CONF_SOURCE,
     DEFAULT_HORIZON,
+    DEFAULT_NIGHT_COLOR,
+    DEFAULT_NIGHT_MODE,
     DOMAIN,
+    KIND_CARDS,
+    SIGNAL_DESIGN,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,7 +89,49 @@ def days_text(days: int, german: bool) -> str:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+    if entry.data.get(CONF_KIND) == KIND_CARDS:
+        async_add_entities([DesignSensor(entry)])
+        return
     async_add_entities([NextPickupSensor(hass, entry)])
+
+
+class DesignSensor(SensorEntity):
+    """Zentrale Einstellungen aller Glass-Karten. Zustand: Nachtfarbe (Hex); Attribute für die Karten."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "design"
+    _attr_icon = "mdi:palette-outline"
+    _attr_should_poll = False
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_design"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name="Glass Cards",
+            manufacturer="Glass Cards",
+            model="Karten",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    async def async_added_to_hass(self) -> None:
+        @callback
+        def _updated() -> None:
+            self.async_write_ha_state()
+
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_DESIGN, _updated))
+
+    @property
+    def native_value(self) -> str:
+        return self._entry.options.get(CONF_NIGHT_COLOR, DEFAULT_NIGHT_COLOR)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "night_mode": bool(self._entry.options.get(CONF_NIGHT_MODE, DEFAULT_NIGHT_MODE)),
+            "night_color": self._entry.options.get(CONF_NIGHT_COLOR, DEFAULT_NIGHT_COLOR),
+            "glass_cards_design": True,
+        }
 
 
 class NextPickupSensor(SensorEntity):

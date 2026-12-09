@@ -46,6 +46,10 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE])
 
+    async def async_step_import(self, import_data=None):
+        """Karten-Eintrag automatisch anlegen (trägt die zentralen Einstellungen)."""
+        return await self.async_step_cards({})
+
     async def async_step_cards(self, user_input=None):
         """Nur die Karten bereitstellen (einmalig)."""
         await self.async_set_unique_id(KIND_CARDS)

@@ -48,7 +48,18 @@
   },
   "entity": {
     "sensor": {
-      "next_pickup": { "name": "Nächste Leerung" }
+      "next_pickup": { "name": "Nächste Leerung" },
+      "design": { "name": "Design" }
+    }
+  },
+  "services": {
+    "set_night": {
+      "name": "Zentrale Nachtfarbe setzen",
+      "description": "Setzt die zentrale Nachtfarbe, die alle Glass-Karten mit „Zentrale Nachtfarbe verwenden“ nutzen.",
+      "fields": {
+        "night_mode": { "name": "Bei Sonnenuntergang einfärben", "description": "An oder aus." },
+        "night_color": { "name": "Farbe", "description": "Hex-Wert, z. B. #ff8c00." }
+      }
     }
   }
 }

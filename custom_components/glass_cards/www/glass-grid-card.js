@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.13";
+  const VERSION = "2026.12.14";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -24,8 +24,9 @@
       if (st.state === "triggered") return { icon: "#f87171", text: "#f87171" };
       if (st.state.startsWith("armed")) return { icon: "#4ade80", text: null };
     }
-    if (c.night_mode !== false && c.night_color && hass.states["sun.sun"]?.state === "below_horizon") {
-      const nc = toCss(c.night_color);
+    const nm = nightOf(c, hass);
+    if (nm.mode && hass.states["sun.sun"]?.state === "below_horizon") {
+      const nc = toCss(nm.color);
       return { icon: nc, text: nc };
     }
     return { icon: null, text: null };
@@ -103,8 +104,9 @@
     const hex = row.querySelector("input.hex");
     row.setValue = (v) => {
       const h = toHex(v);
-      pick.value = h;
-      if (row.getRootNode().activeElement !== hex) { hex.value = h; hex.classList.remove("bad"); }
+      const active = row.getRootNode().activeElement;
+      if (active !== pick) pick.value = h;
+      if (active !== hex) { hex.value = h; hex.classList.remove("bad"); }
     };
     pick.addEventListener("input", () => { hex.value = pick.value; hex.classList.remove("bad"); onChange(pick.value); });
     hex.addEventListener("input", () => {
@@ -116,6 +118,53 @@
     row.setValue(value);
     return row;
   };
+
+  // Zentrale Nachtfarbe: Entität „Design“ der Integration Glass Cards (Attribut glass_cards_design)
+  let designId = null;
+  const centralDesign = (hass) => {
+    if (!hass?.states) return null;
+    if (designId && hass.states[designId]) return hass.states[designId];
+    const st = Object.values(hass.states).find((s) => s.attributes?.glass_cards_design);
+    designId = st?.entity_id || null;
+    return st || null;
+  };
+  /** Gültige Nachtfarbe einer Karte: zentral (wenn eingeschaltet und vorhanden) oder die eigene. */
+  const nightOf = (c, hass) => {
+    const d = c.night_central ? centralDesign(hass) : null;
+    if (d) return { mode: d.attributes.night_mode !== false, color: d.attributes.night_color || "#ff8c00" };
+    return { mode: !!c.night_mode, color: c.night_color || "#ff8c00" };
+  };
+  // Editor: Anzeige und Änderungen gehen an die zentrale Farbe, wenn „Zentrale Nachtfarbe verwenden“ an ist
+  const nightSync = (ed) => {
+    if (!ed._night || !ed._color) return;
+    const d = ed._config.night_central ? centralDesign(ed._hass) : null;
+    ed._night.data = d ? { ...ed._config, night_mode: d.attributes.night_mode !== false } : ed._config;
+    ed._color.setValue(d ? d.attributes.night_color : ed._config.night_color);
+  };
+  const nightChange = (ed, v) => {
+    if (!!v.night_central !== !!ed._config.night_central) {
+      ed._update({ ...ed._config, night_central: !!v.night_central });
+      nightSync(ed);
+      return;
+    }
+    const d = ed._config.night_central ? centralDesign(ed._hass) : null;
+    if (d) {
+      const { night_mode, ...rest } = v;
+      if (night_mode !== (d.attributes.night_mode !== false)) ed._hass.callService("glass_cards", "set_night", { night_mode: !!night_mode });
+      ed._update({ ...ed._config, ...rest });
+    } else {
+      ed._update({ ...ed._config, ...v });
+    }
+  };
+  const colorChange = (ed, hex) => {
+    if (ed._config.night_central && centralDesign(ed._hass)) ed._hass.callService("glass_cards", "set_night", { night_color: hex });
+    else ed._update({ ...ed._config, night_color: hex });
+  };
+
+  const NIGHT_SCHEMA = [
+    { name: "night_central", selector: { boolean: {} } },
+    { name: "night_mode", selector: { boolean: {} } },
+  ];
 
   const CSS = `
     :host { display: block; }
@@ -196,7 +245,7 @@
     set hass(hass) {
       this._hass = hass;
       const ents = this._config.items.map((i) => i.entity).filter(Boolean);
-      const key = [hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.user?.id, ...ents.map((e) => hass.states[e]?.state)].join("|");
+      const key = [hass.states["sun.sun"]?.state, centralDesign(hass)?.last_updated, hass.themes?.darkMode, hass.user?.id, ...ents.map((e) => hass.states[e]?.state)].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
     }
 
@@ -263,7 +312,7 @@
   const EL = {
     de: {
       columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_title: "Nachtfarbe (bei Sonnenuntergang)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
+      night_title: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Nachtfarbe verwenden (gleiche Farbe für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
       users: "Nur für diese Benutzer sichtbar (leer = alle)", title: "Titel (optional)",
@@ -273,7 +322,7 @@
     },
     en: {
       columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_title: "Night color (after sunset)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
+      night_title: "Night color (after sunset)", night_central: "Use central night color (same color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
       users: "Only visible for these users (empty = everyone)", title: "Title (optional)",
@@ -292,6 +341,7 @@
     set hass(hass) {
       this._hass = hass;
       this.shadowRoot?.querySelectorAll("ha-form").forEach((f) => { f.hass = hass; });
+      nightSync(this);
       if (!this._users && hass?.user?.is_admin) {
         this._users = [];
         hass.callWS({ type: "config/auth/list" }).then((list) => {
@@ -355,8 +405,7 @@
       const items = this._config.items;
       // Formulare behalten, solange sich nur Werte ändern (sonst springt der Fokus beim Tippen)
       if (this._built && this._sig === items.map((i) => i.type || "button").join(",")) {
-        this._night.data = this._config;
-        this._color.setValue(this._config.night_color);
+        nightSync(this);
         this._main.data = this._config;
         this._forms.forEach((f, i) => { f.data = items[i]; });
         return;
@@ -387,9 +436,10 @@
 
       this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, items: this._config.items }));
       root.querySelector(".main").appendChild(this._main);
-      this._night = this._form([{ name: "night_mode", selector: { boolean: {} } }], this._config, (v) => this._update({ ...this._config, ...v }));
-      this._color = colorRow(l.night_color, this._config.night_color, (v) => this._update({ ...this._config, night_color: v }));
+      this._night = this._form(NIGHT_SCHEMA, this._config, (v) => nightChange(this, v));
+      this._color = colorRow(l.night_color, this._config.night_color, (v) => colorChange(this, v));
       root.querySelector(".nf").append(this._night, this._color);
+      nightSync(this);
 
       const list = root.querySelector(".list");
       this._open = this._open ?? -1;
@@ -483,6 +533,7 @@
     set hass(hass) {
       this._hass = hass;
       this.shadowRoot?.querySelectorAll("ha-form").forEach((f) => { f.hass = hass; });
+      nightSync(this);
       if (!this._built) this._render();
     }
 
@@ -523,8 +574,7 @@
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       if (this._built) {
         this._main.data = this._config;
-        this._night.data = this._config;
-        this._color.setValue(this._config.night_color);
+        nightSync(this);
         return;
       }
       this._built = true;
@@ -536,10 +586,11 @@
         </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.night_title)}</div><div class="nf"></div></div>
         <div class="hint">${esc(l.width_hint)}</div>`;
       this._main = this._form(this._schema(), (v) => this._update({ ...this._config, ...v }));
-      this._night = this._form([{ name: "night_mode", selector: { boolean: {} } }], (v) => this._update({ ...this._config, ...v }));
-      this._color = colorRow(l.night_color, this._config.night_color, (v) => this._update({ ...this._config, night_color: v }));
+      this._night = this._form(NIGHT_SCHEMA, (v) => nightChange(this, v));
+      this._color = colorRow(l.night_color, this._config.night_color, (v) => colorChange(this, v));
       this.shadowRoot.querySelector(".main").appendChild(this._main);
       this.shadowRoot.querySelector(".nf").append(this._night, this._color);
+      nightSync(this);
     }
 
     _update(config) {

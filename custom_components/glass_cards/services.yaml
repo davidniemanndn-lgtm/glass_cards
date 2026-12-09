@@ -1,0 +1,9 @@
+set_night:
+  fields:
+    night_mode:
+      selector:
+        boolean:
+    night_color:
+      example: "#ff8c00"
+      selector:
+        text:

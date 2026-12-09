@@ -48,7 +48,18 @@
   },
   "entity": {
     "sensor": {
-      "next_pickup": { "name": "Next pickup" }
+      "next_pickup": { "name": "Next pickup" },
+      "design": { "name": "Design" }
+    }
+  },
+  "services": {
+    "set_night": {
+      "name": "Set central night color",
+      "description": "Sets the central night color used by all Glass cards with \"Use central night color\" switched on.",
+      "fields": {
+        "night_mode": { "name": "Tint after sunset", "description": "On or off." },
+        "night_color": { "name": "Color", "description": "Hex value, e.g. #ff8c00." }
+      }
     }
   }
 }
