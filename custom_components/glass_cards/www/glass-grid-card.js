@@ -801,19 +801,26 @@
     .vside .vb .sv { font-size: 13px; line-height: 16px; font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--bt, var(--pz-text)); }
     /* Symbol und Textblock immer auf gleicher Höhe (vertikal mittig zueinander) */
     ha-card.card.vbig .btn { align-items: center; }
-    .vbig .btn > .iw, .vbig .btn > .vb { align-self: center; }
+    .vbig .in > .iw, .vbig .in > .vb { align-self: center; }
     .vbig .vb { display: flex; flex-direction: column; justify-content: center; gap: 1px; }
     /* Ausrichtung der Inhalte (align: left | center | right) */
-    .al-left:not(.vbig) .btn { align-items: flex-start; } .al-right:not(.vbig) .btn { align-items: flex-end; }
+    /* Inhalt als Block: Symbol, Name und Wert bleiben zueinander gleich, der Block wandert nach links, Mitte oder rechts */
+    .btn > .in { display: flex; flex-direction: inherit; align-items: center; justify-content: center; gap: inherit; min-width: 0; max-width: 100%; }
+    .vbig .in .vb { align-items: flex-start; text-align: left; }
+    .al-left:not(.vbig) .btn { align-items: flex-start; padding-left: 16px; } .al-right:not(.vbig) .btn { align-items: flex-end; padding-right: 16px; }
     .al-left.vbig .btn { justify-content: flex-start; padding-left: 16px; } .al-right.vbig .btn { justify-content: flex-end; padding-right: 16px; }
-    .al-left .vb { align-items: flex-start; text-align: left; } .al-right .vb { align-items: flex-end; text-align: right; }
-    .al-left .btn .nm { text-align: left; } .al-right .btn .nm { text-align: right; }
     .al-right .btn > .val:not(.ring):not(.below):not(.big) { right: auto; left: 8px; }
-    .al-left:not(.vbig) .btn { padding-left: 16px; } .al-right:not(.vbig) .btn { padding-right: 16px; }
+    /* mit Graph: Inhalt oben (ohne eigene Ausrichtung links), etwas kleiner */
+    .btn.hasgr { justify-content: flex-start; padding-top: 10px; }
+    ha-card.card.vbig .btn.hasgr { align-items: flex-start; }
+    ha-card.card:not(.al-center):not(.al-right) .btn.hasgr { padding-left: 14px; }
+    ha-card.card:not(.al-center):not(.al-right).vbig .btn.hasgr { justify-content: flex-start; }
+    ha-card.card:not(.al-center):not(.al-right):not(.vbig) .btn.hasgr { align-items: flex-start; }
+    .btn.hasgr .val.big { font-size: 20px; line-height: 24px; }
     /* Verlauf (Graph) am unteren Rand, hinter dem Inhalt */
     .btn.hasgr { overflow: hidden; }
     .btn .gr { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 42%; pointer-events: none; z-index: 0; }
-    .btn.hasgr > :not(.gr):not(.val) { position: relative; z-index: 1; }
+    .btn.hasgr > .in { position: relative; z-index: 1; }
     /* Farbskala Energie: wenig grün, viel rot */
     ha-card.card .btn.gauge.gscale.gpow ha-icon, ha-card.card .btn.gauge.gscale.gpow ha-state-icon {
       background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
@@ -1134,8 +1141,9 @@
         const iconPx = it.big_icon
           ? Math.round(h * (halo ? (showName ? 0.56 : 0.69) : (showName ? 0.5 : 0.63)))
           : Math.max(16, Number(c.icon_size) || 56);
+        const iconPxG = it.graph && it.value_entity ? Math.round(iconPx * 0.72) : iconPx;
         const gpv = this._gauge(it);
-        const style = `height:${h}px;${gpv !== null ? `--gp:${Math.abs(gpv)}%;--gq:${100 - Math.abs(gpv)}%;` : ""}${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${it.big_icon ? `min(${iconPx}px, ${halo ? 82 : 86}cqw)` : `${iconPx}px`};${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
+        const style = `height:${h}px;${gpv !== null ? `--gp:${Math.abs(gpv)}%;--gq:${100 - Math.abs(gpv)}%;` : ""}${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${it.big_icon ? `min(${iconPxG}px, ${halo ? 82 : 86}cqw)` : `${iconPxG}px`};${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
         // ohne eigenen Namen: Name der Entität
         const nm = it.name || (it.entity ? this._hass?.states?.[it.entity]?.attributes?.friendly_name : "") || "";
         const nmShown = it.hide_name ? "" : nm;
@@ -1147,17 +1155,17 @@
         return `<div class="btn${wk ? ` warn-${wk}` : ""}${it.graph && it.value_entity ? " hasgr" : ""}${noBottom.has(it) ? " nb" : ""}${gp !== null ? ` gauge${gp < 0 ? " gneg" : ""}${gm !== "single" && !(it.gauge_night && tintOf(c, this._hass)?.night) ? ` gscale${gm === "humidity" ? " ghum" : gm === "power" ? " gpow" : ""}` : ""}` : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}">
             ${this._graph(it)}
             ${["bottom", "ring", "big", "side"].includes(c.value_position) ? "" : this._value(it)}
-            <span class="iw">${this._icon(it)}${wk && it.warn_blink ? `<ha-icon class="wicon" icon="${wk === "frost" ? "mdi:snowflake" : "mdi:bacteria-outline"}"></ha-icon>` : ""}</span>
+            <div class="in"><span class="iw">${this._icon(it)}${wk && it.warn_blink ? `<ha-icon class="wicon" icon="${wk === "frost" ? "mdi:snowflake" : "mdi:bacteria-outline"}"></ha-icon>` : ""}</span>
             ${c.value_position === "ring" ? this._value(it, "ring") : ""}
             ${c.value_position === "side"
               ? `<div class="vb">${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${it.value_entity && this._hass?.states?.[it.value_entity] ? `<div class="sv">${esc(this._valText(it))}</div>` : ""}</div>`
               : c.value_position === "big"
               ? `<div class="vb">${this._value(it, "big")}${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}</div>`
-              : `${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${c.value_position === "bottom" ? this._value(it, "below") : ""}`}
+              : `${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${c.value_position === "bottom" ? this._value(it, "below") : ""}`}</div>
           </div>`;
       }).join("");
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
-      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}${c._single ? " single" : ""}${c.value_position === "big" ? " vbig" : c.value_position === "side" ? " vbig vside" : ""}${c.align === "left" ? " al-left" : c.align === "right" ? " al-right" : ""}`;
+      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}${c._single ? " single" : ""}${c.value_position === "big" ? " vbig" : c.value_position === "side" ? " vbig vside" : ""}${c.align === "left" ? " al-left" : c.align === "right" ? " al-right" : c.align === "center" ? " al-center" : ""}`;
       // nichts sichtbar (z. B. Button nur für andere Personen): Karte ausblenden, außer in der Editor-Vorschau
       this.style.display = items.length || isPreviewEl(this) ? "" : "none";
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}${Date.now() < (this._warnUntil || 0) ? " warnon" : ""}" style="${r}">${
