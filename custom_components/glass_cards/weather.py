@@ -9,6 +9,8 @@ from datetime import timedelta
 import logging
 import math
 
+import asyncio
+
 import aiohttp
 from typing import Any
 
@@ -31,6 +33,11 @@ from .const import CONF_SOURCE, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 API = "https://api.open-meteo.com/v1/forecast"
+# Ortsname zur (gerundeten) Position: OpenStreetMap Nominatim, nur bei Ortswechsel abgefragt
+GEO = "https://nominatim.openstreetmap.org/reverse"
+GEO_HEADERS = {"User-Agent": "HomeAssistant-GlassCards/1.0 (+https://github.com/davidniemanndn-lgtm/glass_cards)"}
+# Nominatim erlaubt höchstens 1 Anfrage pro Sekunde: alle Entitäten fragen nacheinander
+_GEO_LOCK = asyncio.Lock()
 REFRESH = timedelta(minutes=15)
 MOVE_KM = 1.0
 
@@ -82,6 +89,8 @@ class LocationWeather(WeatherEntity):
         self._data: dict = {}
         self._pos: tuple[float, float] | None = None
         self._attr_available = True
+        self._place: str | None = None
+        self._place_pos: tuple[float, float] | None = None
         self._attr_unique_id = f"{entry.entry_id}_weather"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -106,6 +115,8 @@ class LocationWeather(WeatherEntity):
         german = (self.hass.config.language or "").startswith("de")
         st = self.hass.states.get(self._source)
         home = "Zuhause" if german else "Home"
+        if self._place:
+            return self._place  # Ort zur aktuellen Position
         if st is None or st.attributes.get("latitude") is None:
             return home  # keine Position: Wetter am Ort von Home Assistant
         if st.state in ("not_home", "unknown", "unavailable"):
@@ -154,6 +165,7 @@ class LocationWeather(WeatherEntity):
             _LOGGER.warning("Open-Meteo: Wetter für %s konnte nicht geladen werden: %s", self._source, err)
             if not self._data:
                 self._attr_available = False
+        await self._async_place(pos)
         self.async_write_ha_state()
         await self.async_update_listeners(("daily", "hourly"))
 
@@ -162,6 +174,25 @@ class LocationWeather(WeatherEntity):
         tz = dt_util.get_time_zone(self._data.get("timezone") or "") or dt_util.get_default_time_zone()
         parsed = dt_util.parse_datetime(local)
         return dt_util.as_utc(parsed.replace(tzinfo=tz)).isoformat() if parsed else local
+
+    async def _async_place(self, pos: tuple[float, float]) -> None:
+        """Ortsnamen nur bei Positionswechsel (gerundet ~1 km) neu abfragen."""
+        if self._place_pos == pos and self._place:
+            return
+        lang = (self.hass.config.language or "en").split("-")[0]
+        try:
+            session = async_get_clientsession(self.hass)
+            params = {"format": "jsonv2", "lat": pos[0], "lon": pos[1], "zoom": 10, "accept-language": lang}
+            async with _GEO_LOCK:
+                async with session.get(GEO, params=params, headers=GEO_HEADERS, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    resp.raise_for_status()
+                    data = await resp.json()
+                await asyncio.sleep(1.1)
+            addr = data.get("address") or {}
+            self._place = next((addr.get(k) for k in ("city", "town", "village", "municipality", "suburb", "county") if addr.get(k)), None)
+            self._place_pos = pos
+        except Exception as err:  # noqa: BLE001 – ohne Ortsnamen gilt Zone bzw. „Unterwegs“
+            _LOGGER.debug("Nominatim: Ortsname für %s nicht verfügbar: %s", self._source, err)
 
     # --- Werte ------------------------------------------------------------------
     @property

@@ -63,7 +63,7 @@ look: soft      # glass | soft
 Add *Weather at the location of a person or device* in Glass Cards and pick a `person` or `device_tracker` with GPS (e.g. the companion app). This creates a weather entity (current conditions, hourly forecast for 24 h, daily forecast for 7 days) from [Open-Meteo](https://open-meteo.com) – free, no account or API key.
 
 - Updated every 15 minutes and right away when the device moves by more than about 1 km.
-- Only coordinates rounded to 0.01° (about 1 km) are sent to Open-Meteo. The position is not turned into a place name; the attribute `location_name` is the zone the device is in (e.g. *Home*) or *Away*.
+- Only coordinates rounded to 0.01° (about 1 km) are sent to Open-Meteo. For the place name (attribute `location_name`, shown by Glass Window) the same rounded coordinates are sent to OpenStreetMap Nominatim, only when the position changes.
 - Without a position the Home Assistant location is used.
 
 In Glass Window switch on **Weather at the location of the signed-in user** (`weather_follow_user: true`): every user then sees the weather where their own phone is (via the person linked to their user). Users without location weather get the configured `weather_entity`.
