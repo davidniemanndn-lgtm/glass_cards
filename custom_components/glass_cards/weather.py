@@ -73,7 +73,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class LocationWeather(WeatherEntity):
     """Wetter dort, wo die Person bzw. das Gerät gerade ist."""
 
-    # Name folgt dem Ort (z. B. „Wetter Steinfeld“), das Gerät behält den Namen des Eintrags
+    # Name = Ort (z. B. „Steinfeld“), das Gerät behält den Namen des Eintrags
     _attr_has_entity_name = False
     _attr_should_poll = False
     _attr_attribution = "Weather data by Open-Meteo.com"
@@ -229,8 +229,7 @@ class LocationWeather(WeatherEntity):
 
     @property
     def name(self) -> str:
-        german = (self.hass.config.language or "").startswith("de")
-        return f"{"Wetter" if german else "Weather"} {self._location_name()}"
+        return self._location_name()  # nur der Ort – dass es Wetter ist, zeigt die Karte
 
     @property
     def extra_state_attributes(self) -> dict:
