@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.39";
+  const VERSION = "2026.12.40";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -748,7 +748,9 @@
       const c = this._config || {};
       const w = hass.states[weatherIdFor(c, hass)];
       const s = hass.states[c.entity];
-      const key = [w?.last_updated, hass.states[c.weather_entity]?.last_updated, s?.last_updated, centralDesign(hass)?.last_updated, hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
+      // formatierte Texte mit im Schlüssel: nach dem Laden der Übersetzungen (HA-Start) neu zeichnen
+      const fmt = w && hass.formatEntityState ? hass.formatEntityState(w) + (hass.formatEntityAttributeValue ? hass.formatEntityAttributeValue(w, "temperature") : "") : "";
+      const key = [fmt, w?.last_updated, hass.states[c.weather_entity]?.last_updated, s?.last_updated, centralDesign(hass)?.last_updated, hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
     }
 

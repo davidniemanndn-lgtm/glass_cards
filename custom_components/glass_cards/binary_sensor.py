@@ -7,7 +7,6 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .outage import Outage, signal
@@ -47,7 +46,3 @@ class ConnectionSensor(BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self._outage.ok
-
-    @property
-    def extra_state_attributes(self) -> dict:
-        return {"last_data": dt_util.as_local(self._outage.last_ok).isoformat(timespec="seconds")}

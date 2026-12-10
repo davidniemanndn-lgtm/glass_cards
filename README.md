@@ -73,7 +73,7 @@ In Glass Window switch on **Weather at the location of the signed-in user** (`we
 Every location weather and waste pickup entry watches its own data. **On by default**, also for existing entries.
 
 - **Repair issue** under *Settings → Repairs* when no new data has arrived for longer than the delay (default **180 minutes**): no new Open-Meteo data for location weather; for waste pickup the source is missing, unavailable or has no dates. One issue per entry, naming the entry (and the place for weather), since when, and what to check. It disappears by itself as soon as data arrives again – no restart needed. Right after a start there are no false alarms: the delay runs first.
-- **Binary sensor *Connection*** (device class `connectivity`, diagnostic) per entry, for your own automations; attribute `last_data` = time of the last good data.
+- **Binary sensor *Connection*** (device class `connectivity`, diagnostic) per entry, for your own automations.
 - **Options** (*Configure*, section *Notifications*): `outage_issue` – Repair issue on outage (default on), `outage_minutes` – Delay before the notice (minutes).
 
 ### Data source: Waste Collection Schedule
