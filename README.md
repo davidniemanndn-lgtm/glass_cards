@@ -66,7 +66,7 @@ Add *Weather at the location of a person or device* in Glass Cards and pick a `p
 - Only coordinates rounded to 0.01° (about 1 km) are sent to Open-Meteo. For the place name (attribute `location_name`, shown by Glass Window) the same rounded coordinates are sent to OpenStreetMap Nominatim, only when the position changes.
 - Without a position the Home Assistant location is used.
 
-In Glass Window switch on **Weather at the location of the signed-in user** (`weather_follow_user: true`): every user then sees the weather where their own phone is (via the person linked to their user). Users without location weather get the configured `weather_entity`. **Double-click (double-tap)** the weather to switch between the location weather (default, crosshair icon) and the configured home weather (house icon); a single click opens the details.
+In Glass Window switch on **Weather at the location of the signed-in user** (`weather_follow_user: true`): every user then sees the weather where their own phone is (via the person linked to their user). Users without location weather get the configured `weather_entity`. **Double-click (double-tap)** the weather to switch between the location weather (default, location pin icon) and the configured home weather (house icon); a single click opens the details.
 
 ### Data source: Waste Collection Schedule
 
