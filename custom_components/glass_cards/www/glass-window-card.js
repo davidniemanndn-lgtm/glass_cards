@@ -890,7 +890,7 @@
 
       const h = Number(c.height) > 0 ? `min-height:${Number(c.height)}px;` : "";
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
-      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : ""}`;
+      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : ""}${c._embedded ? " embedded" : ""}`;
       // Tages-/Nachtfarbe für Texte; Symbole und Uhr nur, wenn eingeschaltet
       let night = "";
       const tint = tintOf(c, this._hass);
@@ -906,8 +906,11 @@
       const clockNight = c.clock_night ?? c.night_clock;
       const clk = tint?.night && clockNight ? colorOf(tint.color) : c.clock_color ? colorOf(c.clock_color) : null;
       if (clk) night += `--wp-clock-text:${clk};--wp-clock-muted:color-mix(in srgb, ${clk} 70%, #000);`;
-      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
-      if (c.look !== "soft") glassLight(this.shadowRoot.querySelector("ha-card"));
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}
+ha-card.card.embedded { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+ha-card.card.embedded::before, ha-card.card.embedded::after { display: none !important; }
+</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
+      if (c.look !== "soft" && !c._embedded) glassLight(this.shadowRoot.querySelector("ha-card"));
       // Einfach-Klick: Details; Doppelklick/Doppeltippen: zwischen GPS- und Heimatwetter wechseln
       this.shadowRoot.querySelectorAll("[data-more]").forEach((el) => {
         el.addEventListener("click", () => {
