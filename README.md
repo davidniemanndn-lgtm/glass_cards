@@ -219,7 +219,7 @@ The first matching row wins; `*` at the end matches every state starting like th
 
 ## Button types, rings and warnings (Glass Grid and Glass Button)
 
-Both cards offer the same options; the editor groups them into **Appearance**, **Function** and **Value and ring** and only shows what fits the chosen value.
+Both cards offer the same options. The editor follows the work steps **1. Function → 2. Appearance → 3. Value → 4. Ring → 5. History → 6. Warnings** and only shows what fits the chosen value.
 
 **Button type** (`value_position`):
 
@@ -239,6 +239,7 @@ Per button:
 - `show_name` / `big_icon` (`hide_name: true` hides the name); without an own icon or name the entity's icon and name are used.
 - **Function**: `tap_action` / `hold_action` – `navigate` (dashboard or link, `navigation_path`), `toggle` (switch the entity), `more-info` or `none`.
 - **Ring as gauge** (`gauge: true`): the ring fills up to the value. `gauge_mode`: `auto` (default – temperature, humidity or energy scale chosen from the value), `single`, `scale` (felt temperature: blue … dark red, below zero counter-clockwise towards white), `humidity` (dry – ideal – humid), `power` (green … dark red). Range: `gauge_min` / `gauge_max` (automatic: °C −20…40, % 0…100, W 0…1000). `gauge_night: true` uses the night color at night.
+- **History graph** (`graph: true`): a graph of the value at the bottom of the button. `graph_hours`: 1, 6, 12, 24, 48, 168 (week) or 720 (month); longer periods use the long-term statistics. `graph_color`: `single` (icon color, light blue by default) or `scale` (same color scale as the ring).
 - **Frost warning** (temperature, `frost_below`, e.g. 4) and **mold warning** (humidity, `mold_above`, e.g. 70): the ring turns ice blue or violet up to the value and gently shimmers. With `warn_blink: true` the warning icon blinks in the center for 3 s whenever the card comes into view. Switch off per warning with `frost_hide` / `mold_hide`.
 
 Glass Grid additionally has `span` (width in columns), placeholders and spacers; a spacer can be a **category** with text and icon (`spacer_style: left`).
