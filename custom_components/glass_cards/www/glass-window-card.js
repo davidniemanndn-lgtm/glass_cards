@@ -701,7 +701,7 @@
     .row .d { color: var(--mc); flex: 0 0 auto; }
     /* weitere Leerungen als Zeile unter der nächsten Leerung */
     .sec.waste.below { flex-wrap: wrap; row-gap: 10px; }
-    .sec.waste.below .more { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-around; gap: 6px 14px; padding: 8px 12px; }
+    .sec.waste.below .more { flex: 1 1 100%; flex-direction: row; flex-wrap: nowrap; justify-content: space-evenly; gap: 6px 14px; padding: 8px 12px; }
     .sec.waste.below .row .d { color: var(--tc); }
     @container (max-width: 440px) {
       .big, .side .big { font-size: 18px; }
@@ -716,8 +716,9 @@
       .ic ha-icon { --mdc-icon-size: 22px; }
       /* schmal (Handy): weitere Leerungen als Zeile unter der großen Anzeige */
       .sec.waste { flex-wrap: wrap; row-gap: 8px; }
-      .sec.waste .more { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-around; gap: 6px 14px; padding: 8px 12px; }
-      .row { font-size: 13px; }
+      .sec.waste .more { flex: 1 1 100%; flex-direction: row; flex-wrap: nowrap; justify-content: space-between; gap: 6px; padding: 8px 10px; }
+      .row { font-size: 13px; gap: 5px; }
+      .row ha-icon { --mdc-icon-size: 16px; }
     }
   `;
 
@@ -907,6 +908,7 @@
       const clk = tint?.night && clockNight ? colorOf(tint.color) : c.clock_color ? colorOf(c.clock_color) : null;
       if (clk) night += `--wp-clock-text:${clk};--wp-clock-muted:color-mix(in srgb, ${clk} 70%, #000);`;
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}
+ha-card.card.embedded { padding-left: 4px !important; padding-right: 4px !important; }
 ha-card.card.embedded { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ha-card.card.embedded::before, ha-card.card.embedded::after { display: none !important; }
 </style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
