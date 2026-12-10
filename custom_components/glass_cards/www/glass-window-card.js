@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.26";
+  const VERSION = "2026.12.27";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -398,6 +398,70 @@
   };
   const DATE_FORMATS = ["auto", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "ddd, DD.MM.", "D. MMMM", "D MMMM YYYY"];
 
+  // Sichtbarkeit: Liste der Personen (person.*) mit Haken = sieht es. Alle angehakt = keine Einschränkung (nichts gespeichert),
+  // keiner angehakt = für niemanden sichtbar (["none"]).
+  // Dienstkonten (KI-Assistent, MQTT, Node-RED …) sind oft als Person angelegt, aber keine Menschen
+  const SERVICE_NAMES = /^(claude|mqtt|mqtt[-_ ]?user|node[-_ ]?red|esphome|zigbee2mqtt|music assistant|home assistant.*)$/i;
+  const personList = (hass) => Object.values(hass?.states || {})
+    .filter((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && !SERVICE_NAMES.test(s.attributes.friendly_name || s.entity_id.slice(7)))
+    .map((s) => ({ id: s.attributes.user_id, name: s.attributes.friendly_name || s.entity_id }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const usersEditor = (label, stored, hass, onChange) => {
+    const people = personList(hass);
+    const all = !Array.isArray(stored) || !stored.length;
+    const box = document.createElement("div");
+    box.className = "vis";
+    box.innerHTML = `<style>
+        .vis { margin: 10px 0 4px; }
+        .vis .vh { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+        .vis .ban { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; }
+        .vis .ban.ok { background: rgba(76, 175, 80, 0.12); }
+        .vis .ban.lim { background: rgba(255, 152, 0, 0.13); }
+        .vis .ban ha-icon { --mdc-icon-size: 22px; }
+        .vis .ban.ok ha-icon { color: var(--success-color, #4caf50); }
+        .vis .ban.lim ha-icon { color: var(--warning-color, #ff9800); }
+        .vis .ban b { display: block; font-size: 14px; font-weight: 500; }
+        .vis .ban small { display: block; font-size: 12px; color: var(--secondary-text-color); }
+        .vis label { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; cursor: pointer; }
+        .vis input { width: 18px; height: 18px; accent-color: var(--primary-color); cursor: pointer; }
+      </style><div class="vh"></div><div class="ban"><ha-icon></ha-icon><div><b></b><small></small></div></div>`;
+    box.querySelector(".vh").textContent = label;
+    const de = isDe(hass);
+    const banner = (n, total) => {
+      const ban = box.querySelector(".ban");
+      const allOn = n === total;
+      ban.className = `ban ${allOn ? "ok" : "lim"}`;
+      ban.querySelector("ha-icon").setAttribute("icon", allOn ? "mdi:eye" : n ? "mdi:eye-check" : "mdi:eye-off");
+      ban.querySelector("b").textContent = allOn
+        ? (de ? "Aktuelle Sichtbarkeit: für alle" : "Current visibility: everyone")
+        : n ? (de ? `Eingeschränkt: ${n} von ${total} Personen` : `Limited: ${n} of ${total} people`)
+          : (de ? "Für niemanden sichtbar" : "Visible to nobody");
+      ban.querySelector("small").textContent = allOn
+        ? (de ? "Es ist keine Einschränkung festgelegt – Haken entfernen, um für jemanden auszublenden" : "No restriction set – uncheck people to hide it for them")
+        : (de ? "Nur angehakte Personen sehen es" : "Only checked people see it");
+    };
+    const boxes = people.map((p) => {
+      const row = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = all || stored.includes(p.id);
+      cb.dataset.id = p.id;
+      const span = document.createElement("span");
+      span.textContent = p.name;
+      row.append(cb, span);
+      box.appendChild(row);
+      return cb;
+    });
+    const emit = () => {
+      const ids = boxes.filter((b) => b.checked).map((b) => b.dataset.id);
+      banner(ids.length, boxes.length);
+      onChange(ids.length === boxes.length ? undefined : ids.length ? ids : ["none"]);
+    };
+    boxes.forEach((b) => b.addEventListener("change", emit));
+    banner(boxes.filter((b) => b.checked).length, boxes.length);
+    return box;
+  };
+
   const CSS = `
     :host { display: block; }
     ha-card.card {
@@ -701,7 +765,7 @@
       sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben (Tag und Nacht)", clock_title: "Uhr", clock_color: "Uhrfarbe (Feld anklicken oder Hex-Wert eingeben; Sekunden etwas dunkler)", clock_reset: "Designfarbe verwenden", clock_night: "Nachtfarbe folgen (nach Sonnenuntergang in der Nachtfarbe)", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
       show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
-      waste_users: "Müllabfuhr nur für diese Benutzer (leer = alle)",
+      waste_users: "Müllabfuhr sichtbar für (Haken = sieht die Müllabfuhr)",
       days: "Zeitraum (Tage)", count: "Anzahl weitere Leerungen",
       card_style: "Design", height: "Mindesthöhe (px, 0 = automatisch)", radius: "Eckenradius (px)", show_date: "Datum der nächsten Leerung anzeigen", date_format: "Datumsformat (Auswahl oder eigenes Muster: DD, MM, YYYY, ddd, MMMM …)", date_auto: "Automatisch (Sprache und Region von Home Assistant)", more_position: "Weitere Leerungen", more_names: "Namen der weiteren Leerungen anzeigen", pos: [["below", "unter der nächsten Leerung"], ["side", "rechts daneben"]],
       match: "Erkennen an (Stichwörter, kommagetrennt)", name: "Anzeigename (optional)", icon: "Symbol", color: "Farbe",
@@ -713,7 +777,7 @@
       sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", clock_title: "Clock", clock_color: "Clock color (click the swatch or enter a hex value; seconds slightly darker)", clock_reset: "Use theme color", clock_night: "Follow night color (after sunset)", night_color: "Night color (click the swatch or enter a hex value)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
       show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
-      waste_users: "Waste pickup only for these users (empty = everyone)",
+      waste_users: "Waste pickup visible for (checked = sees it)",
       days: "Window (days)", count: "Number of further pickups",
       card_style: "Style", height: "Minimum height (px, 0 = auto)", radius: "Corner radius (px)", show_date: "Show date of next pickup", date_format: "Date format (pick one or type a pattern: DD, MM, YYYY, ddd, MMMM …)", date_auto: "Automatic (language and region of Home Assistant)", more_position: "Further pickups", more_names: "Show names of further pickups", pos: [["below", "below the next pickup"], ["side", "to the right"]],
       match: "Match (keywords, comma separated)", name: "Display name (optional)", icon: "Icon", color: "Color",
@@ -762,7 +826,6 @@
         { type: "expandable", name: "", title: l.sec_waste, flatten: true, expanded: true, schema: [
           { name: "show_waste", selector: { boolean: {} } },
           { name: "entity", selector: { entity: { filter: [{ integration: "glass_cards" }, { integration: "waste_collection_schedule", domain: "sensor" }] } } },
-          { name: "waste_users", selector: { select: { multiple: true, mode: "list", options: users } } },
           { type: "grid", name: "", schema: [
             { name: "days", selector: { number: { min: 1, max: 90, step: 1, mode: "box" } } },
             { name: "count", selector: { number: { min: 0, max: 6, step: 1, mode: "box" } } },
@@ -875,6 +938,10 @@
 
       this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, types: this._config.types }));
       root.querySelector(".main").appendChild(this._main);
+      root.querySelector(".main").appendChild(usersEditor(l.waste_users, this._config.waste_users, this._hass, (u) => {
+        const { waste_users, ...rest } = this._config;
+        this._update(u ? { ...rest, waste_users: u } : rest);
+      }));
       this._nightMore = this._form(this._nightMoreSchema(), this._config, (v) => this._update({ ...this._config, ...v }));
       root.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb), [this._nightMore, this._clockBox(l)]));
       this._syncClock();

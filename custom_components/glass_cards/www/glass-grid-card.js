@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.26";
+  const VERSION = "2026.12.27";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -336,6 +336,70 @@
     ];
   };
 
+  // Sichtbarkeit: Liste der Personen (person.*) mit Haken = sieht es. Alle angehakt = keine Einschränkung (nichts gespeichert),
+  // keiner angehakt = für niemanden sichtbar (["none"]).
+  // Dienstkonten (KI-Assistent, MQTT, Node-RED …) sind oft als Person angelegt, aber keine Menschen
+  const SERVICE_NAMES = /^(claude|mqtt|mqtt[-_ ]?user|node[-_ ]?red|esphome|zigbee2mqtt|music assistant|home assistant.*)$/i;
+  const personList = (hass) => Object.values(hass?.states || {})
+    .filter((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && !SERVICE_NAMES.test(s.attributes.friendly_name || s.entity_id.slice(7)))
+    .map((s) => ({ id: s.attributes.user_id, name: s.attributes.friendly_name || s.entity_id }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const usersEditor = (label, stored, hass, onChange) => {
+    const people = personList(hass);
+    const all = !Array.isArray(stored) || !stored.length;
+    const box = document.createElement("div");
+    box.className = "vis";
+    box.innerHTML = `<style>
+        .vis { margin: 10px 0 4px; }
+        .vis .vh { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+        .vis .ban { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; }
+        .vis .ban.ok { background: rgba(76, 175, 80, 0.12); }
+        .vis .ban.lim { background: rgba(255, 152, 0, 0.13); }
+        .vis .ban ha-icon { --mdc-icon-size: 22px; }
+        .vis .ban.ok ha-icon { color: var(--success-color, #4caf50); }
+        .vis .ban.lim ha-icon { color: var(--warning-color, #ff9800); }
+        .vis .ban b { display: block; font-size: 14px; font-weight: 500; }
+        .vis .ban small { display: block; font-size: 12px; color: var(--secondary-text-color); }
+        .vis label { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; cursor: pointer; }
+        .vis input { width: 18px; height: 18px; accent-color: var(--primary-color); cursor: pointer; }
+      </style><div class="vh"></div><div class="ban"><ha-icon></ha-icon><div><b></b><small></small></div></div>`;
+    box.querySelector(".vh").textContent = label;
+    const de = isDe(hass);
+    const banner = (n, total) => {
+      const ban = box.querySelector(".ban");
+      const allOn = n === total;
+      ban.className = `ban ${allOn ? "ok" : "lim"}`;
+      ban.querySelector("ha-icon").setAttribute("icon", allOn ? "mdi:eye" : n ? "mdi:eye-check" : "mdi:eye-off");
+      ban.querySelector("b").textContent = allOn
+        ? (de ? "Aktuelle Sichtbarkeit: für alle" : "Current visibility: everyone")
+        : n ? (de ? `Eingeschränkt: ${n} von ${total} Personen` : `Limited: ${n} of ${total} people`)
+          : (de ? "Für niemanden sichtbar" : "Visible to nobody");
+      ban.querySelector("small").textContent = allOn
+        ? (de ? "Es ist keine Einschränkung festgelegt – Haken entfernen, um für jemanden auszublenden" : "No restriction set – uncheck people to hide it for them")
+        : (de ? "Nur angehakte Personen sehen es" : "Only checked people see it");
+    };
+    const boxes = people.map((p) => {
+      const row = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = all || stored.includes(p.id);
+      cb.dataset.id = p.id;
+      const span = document.createElement("span");
+      span.textContent = p.name;
+      row.append(cb, span);
+      box.appendChild(row);
+      return cb;
+    });
+    const emit = () => {
+      const ids = boxes.filter((b) => b.checked).map((b) => b.dataset.id);
+      banner(ids.length, boxes.length);
+      onChange(ids.length === boxes.length ? undefined : ids.length ? ids : ["none"]);
+    };
+    boxes.forEach((b) => b.addEventListener("change", emit));
+    banner(boxes.filter((b) => b.checked).length, boxes.length);
+    return box;
+  };
+
   const CSS = `
     :host { display: block; }
     ha-card.card {
@@ -461,6 +525,8 @@
       }).join("");
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
       const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
+      // nichts sichtbar (z. B. Button nur für andere Personen): Karte ausblenden, außer in der Editor-Vorschau
+      this.style.display = items.length || isPreviewEl(this) ? "" : "none";
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${r}">${
         items.length ? `<div class="grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${body}</div>`
           : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
@@ -543,7 +609,7 @@
       night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). Ohne eigene Liste nutzt eine Alarmanlage: ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
-      users: "Nur für diese Benutzer sichtbar (leer = alle)", title: "Titel (optional)",
+      users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
       spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
       styles: [["auto", "Automatischer Darkmode (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
@@ -553,7 +619,7 @@
       night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). Without an own list an alarm panel uses: triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
-      users: "Only visible for these users (empty = everyone)", title: "Title (optional)",
+      users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
       spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
       styles: [["auto", "Automatic dark mode (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
@@ -610,7 +676,6 @@
         { name: "navigation_path", selector: { navigation: {} } },
         { name: "entity", selector: { entity: {} } },
         ...actionSchema(this._l),
-        { name: "users", selector: { select: { multiple: true, mode: "list", options: users } } },
       ];
     }
 
@@ -692,6 +757,16 @@
         });
         box.querySelector(".body").appendChild(f);
         if (it.type !== "spacer") {
+          box.querySelector(".body").appendChild(usersEditor(l.users, it.users, this._hass, (u) => {
+            const next = this._config.items.map((x, j) => {
+              if (j !== i) return x;
+              const { users, ...rest } = x;
+              return u ? { ...rest, users: u } : rest;
+            });
+            this._update({ ...this._config, items: next });
+          }));
+        }
+        if (it.type !== "spacer") {
           box.querySelector(".body").appendChild(rulesEditor(l, it, this._hass, (rules) => {
             const next = this._config.items.map((x, j) => (j === i ? { ...x, state_colors: rules } : x));
             this._update({ ...this._config, items: next });
@@ -745,7 +820,7 @@
       if (!config) throw new Error("Invalid configuration");
       super.setConfig({
         ...DEFAULTS, ...config, columns: 1,
-        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", state_colors: config.state_colors, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", state_colors: config.state_colors, users: config.users, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
       });
     }
 
@@ -821,6 +896,10 @@
       this._main = this._form(this._schema(), (v) => this._update({ ...this._config, ...v }));
       this.shadowRoot.querySelector(".main").appendChild(this._main);
       this.shadowRoot.querySelector(".main").appendChild(rulesEditor(l, this._config, this._hass, (rules) => this._update({ ...this._config, state_colors: rules })));
+      this.shadowRoot.querySelector(".main").appendChild(usersEditor(l.users, this._config.users, this._hass, (u) => {
+        const { users, ...rest } = this._config;
+        this._update(u ? { ...rest, users: u } : rest);
+      }));
       this.shadowRoot.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, cb)));
     }
 
