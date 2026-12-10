@@ -23,7 +23,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfPressure, UnitOfSpeed, UnitOfTemperature
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
@@ -73,7 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class LocationWeather(WeatherEntity):
     """Wetter dort, wo die Person bzw. das Gerät gerade ist."""
 
-    # Name = Ort (z. B. „Steinfeld“), das Gerät behält den Namen des Eintrags
+    # Name = Ort (z. B. „Steinfeld“); der Eintrag behält den Namen der Person
     _attr_has_entity_name = False
     _attr_should_poll = False
     _attr_attribution = "Weather data by Open-Meteo.com"
@@ -92,13 +91,7 @@ class LocationWeather(WeatherEntity):
         self._place: str | None = None
         self._place_pos: tuple[float, float] | None = None
         self._attr_unique_id = f"{entry.entry_id}_weather"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Glass Cards",
-            model="Open-Meteo",
-            entry_type=DeviceEntryType.SERVICE,
-        )
+        # kein Gerät: sonst setzt HA den Gerätenamen vor den Ortsnamen (Zuordnung bleibt über den Eintrag)
 
     # --- Position ---------------------------------------------------------------
     def _position(self) -> tuple[float, float] | None:
