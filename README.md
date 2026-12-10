@@ -242,7 +242,11 @@ Per button:
 - **History graph** (`graph: true`): a graph of the value at the bottom of the button. `graph_hours`: 1, 6, 12, 24, 48, 168 (week) or 720 (month); longer periods use the long-term statistics. `graph_color`: `single` (icon color, light blue by default) or `scale` (same color scale as the ring).
 - **Frost warning** (temperature, `frost_below`, e.g. 4) and **mold warning** (humidity, `mold_above`, e.g. 70): the ring turns ice blue or violet up to the value and gently shimmers. With `warn_blink: true` the warning icon blinks in the center for 3 s whenever the card comes into view. Switch off per warning with `frost_hide` / `mold_hide`.
 
-Glass Grid additionally has `span` (width in columns), placeholders and spacers; a spacer can be a **category** with text and icon (`spacer_style: left`).
+- `show_value` (`hide_value: true`) hides the value (ring and graph only); `spin` lets the icon rotate while on (automatic for fans).
+- `room_type` for humidity: `living`, `bath`, `cellar`, `garage_heated`, `garage`, `outdoor` – sets the ideal range of the humidity scale and the mold limit.
+- `graph_color: range` stretches the matching color scale over the shown range.
+
+Glass Grid additionally has `span` (width in columns), placeholders and spacers; a spacer can be a **category** with text and icon (`spacer_style: left`) and has `space_above` / `space_below` (px). Two more entry types: **clock · weather · waste** (`type: window`, the Glass Window content without its own frame) and **section** (`type: group` with its own `value_position`, `columns`, `items` …) to mix button types in one card.
 
 ## Glass Button
 
