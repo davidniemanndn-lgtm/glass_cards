@@ -579,7 +579,7 @@
       --pz-raised: 5px 5px 12px rgba(0, 0, 0, 0.45), -3px -3px 9px rgba(255, 255, 255, 0.045);
       --pz-inset: inset 3px 3px 8px rgba(0, 0, 0, 0.5), inset -2px -2px 6px rgba(255, 255, 255, 0.045);
       border: 1px solid var(--pz-ring);
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 45%, rgba(0, 0, 0, 0.12)), var(--pz-base);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 56px, rgba(0, 0, 0, 0.12) 125px), var(--pz-base);
       box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
       backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
     }
@@ -621,7 +621,7 @@
       position: relative; box-sizing: border-box; overflow: hidden;
       display: flex; flex-direction: column; justify-content: center; padding: 0 16px;
       color: var(--pz-text); font-family: var(--ha-font-family-body, Roboto, system-ui, sans-serif);
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 45%, rgba(0, 0, 0, 0.12)), var(--pz-base);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 56px, rgba(0, 0, 0, 0.12) 125px), var(--pz-base);
       border: 1px solid var(--pz-ring);
       box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
       backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
