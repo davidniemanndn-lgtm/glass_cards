@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.37";
+  const VERSION = "2026.12.38";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -817,7 +817,7 @@
       const hum = a.humidity !== undefined && a.humidity !== null ? `${Math.round(a.humidity)} %` : "";
       return wrap(`
           <div class="main">${iconHtml}
-            <div class="txt"><div class="big">${esc(cond)}</div>${name ? `<div class="sub">${hasGps ? `<ha-icon class="src" icon="${wid === gpsId ? "mdi:crosshairs-gps" : "mdi:home"}"></ha-icon>` : ""}${esc(name)}</div>` : ""}</div></div>
+            <div class="txt"><div class="big">${esc(cond)}</div>${name ? `<div class="sub">${hasGps ? `<ha-icon class="src" icon="${wid === gpsId ? "mdi:map-marker" : "mdi:home"}"></ha-icon>` : ""}${esc(name)}</div>` : ""}</div></div>
           <div class="side"><div class="big">${esc(temp)}</div>${hum ? `<div class="sub"><ha-icon icon="mdi:water-percent"></ha-icon>${esc(hum)}</div>` : ""}</div>`,
         color, wid);
     }
