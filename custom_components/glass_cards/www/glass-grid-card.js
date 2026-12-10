@@ -722,7 +722,7 @@
     /* Halo: Kacheln wie Soft, Symbol im eingelassenen Kreis mit leuchtendem Ring */
     .halo .btn { gap: 8px; }
     .halo .btn ha-icon, .halo .btn ha-state-icon {
-      --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46);
+      --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.56);
       width: calc(var(--pb-icon, 56px) * 0.95); height: calc(var(--pb-icon, 56px) * 0.95); box-sizing: border-box;
       display: flex; align-items: center; justify-content: center; border-radius: 50%;
       background: var(--pz-inset-bg); box-shadow: var(--pz-inset);
@@ -789,7 +789,7 @@
     /* Ring als Füllstand (gauge): Kreis mit Bogen in Symbolfarbe, Rest dezent */
     ha-card.card .btn.gauge ha-icon, ha-card.card .btn.gauge ha-state-icon {
       width: calc(var(--pb-icon, 56px) * 0.95); height: calc(var(--pb-icon, 56px) * 0.95); box-sizing: border-box; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46);
+      display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.56);
       border: 0; box-shadow: none;
       background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
         conic-gradient(from 180deg, var(--bi, var(--pz-icon, var(--pz-text))) var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, transparent) 0);
@@ -829,7 +829,7 @@
       align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * var(--sic, 1)) !important;
       background: none !important; border: 0 !important; box-shadow: none !important; filter: none !important;
       color: var(--bi, var(--pz-icon, var(--pz-text))); animation: gg-spin 1.4s linear infinite; pointer-events: none; }
-    .halo .btn .iw > .sicon, .btn.gauge .iw > .sicon, .btn:is(.warn-frost, .warn-mold) .iw > .sicon { --sic: 0.46; }
+    .halo .btn .iw > .sicon, .btn.gauge .iw > .sicon, .btn:is(.warn-frost, .warn-mold) .iw > .sicon { --sic: 0.56; }
     ha-card.card.warnon .btn .iw:has(.wicon) > .sicon { opacity: 0; }
     @keyframes gg-spin { to { transform: rotate(360deg); } }
     /* Verlauf (Graph) am unteren Rand, hinter dem Inhalt */
@@ -865,7 +865,7 @@
     ha-card.card .btn.warn-frost .iw > :is(ha-icon, ha-state-icon):not(.wicon),
     ha-card.card .btn.warn-mold .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
       width: calc(var(--pb-icon, 56px) * 0.95); height: calc(var(--pb-icon, 56px) * 0.95); box-sizing: border-box; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46);
+      display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.56);
       border: 0 !important; box-shadow: none !important;
       background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%), var(--wc) !important;
       animation: gg-breathe 3.2s ease-in-out infinite;
@@ -884,7 +884,7 @@
       50% { filter: drop-shadow(0 0 11px color-mix(in srgb, var(--wc) 95%, transparent)); }
     }
     ha-card.card .btn .iw ha-icon.wicon { position: absolute; inset: 0; margin: auto; width: auto !important; height: auto !important; display: flex;
-      align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46) !important; color: var(--wc) !important;
+      align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.56) !important; color: var(--wc) !important;
       background: none !important; border: 0 !important; box-shadow: none !important; filter: drop-shadow(0 0 5px var(--wc)) !important; opacity: 0; pointer-events: none; }
     ha-card.card.warnon .btn .iw ha-icon.wicon { opacity: 1; animation: gg-blink 1.4s ease-in-out infinite; }
     ha-card.card.warnon .btn .iw:has(.wicon) > :is(ha-icon, ha-state-icon):not(.wicon) { color: transparent !important; }
