@@ -175,10 +175,17 @@ class NextPickupSensor(SensorEntity):
     def _german(self) -> bool:
         return (self.hass.config.language or "").startswith("de")
 
+    def _healthy(self) -> bool:
+        """Abfuhrdaten da: Quelle vorhanden, nicht „nicht verfügbar“, und Termine gelesen."""
+        st = self.hass.states.get(self._source)
+        return st is not None and st.state not in ("unavailable", "unknown") and bool(self._raw)
+
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(
             async_track_state_change_event(self.hass, [self._source], self._on_source_change)
         )
+        if outage := self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id):
+            outage.probe = self._healthy
         # Kurz nach Mitternacht die Tage neu zählen
         self.async_on_remove(async_track_time_change(self.hass, self._on_midnight, hour=0, minute=0, second=5))
         if self._is_calendar:

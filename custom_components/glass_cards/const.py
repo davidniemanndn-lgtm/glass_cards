@@ -32,3 +32,11 @@ DEFAULT_DAY_COLOR = "#f4f4f5"
 
 # Wetter am Standort einer Person / eines Geräts (Open-Meteo)
 KIND_WEATHER = "weather"
+
+# Ausfall-Meldung (gemeinsamer Standard): Reparaturmeldung, wenn länger keine neuen Daten kommen
+CONF_OUTAGE_ISSUE = "outage_issue"
+CONF_OUTAGE_MINUTES = "outage_minutes"
+DEFAULT_OUTAGE_ISSUE = True
+DEFAULT_OUTAGE_MINUTES = 180
+SECTION_NOTIFY = "notifications"
+README_OUTAGE = "https://github.com/davidniemanndn-lgtm/glass_cards#outage-notice"

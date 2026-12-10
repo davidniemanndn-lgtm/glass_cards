@@ -36,6 +36,7 @@ from .const import (
     SIGNAL_DESIGN,
     URL_BASE,
 )
+from .outage import Outage, remove_issue
 
 PLATFORMS = ["sensor"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -102,12 +103,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 def _platforms(entry: ConfigEntry) -> list[str]:
-    return ["weather"] if entry.data.get(CONF_KIND) == KIND_WEATHER else PLATFORMS
+    kind = entry.data.get(CONF_KIND)
+    if kind == KIND_CARDS:
+        return PLATFORMS
+    # Wetter bzw. Abfuhrdaten, jeweils mit Binärsensor „Verbindung“ (Ausfall-Standard)
+    return ["weather" if kind == KIND_WEATHER else "sensor", "binary_sensor"]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_KIND) != KIND_CARDS:
         entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+        outage = Outage(hass, entry)
+        hass.data.setdefault(DOMAIN, {})[entry.entry_id] = outage
+        entry.async_on_unload(outage.start())
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     return True
 
@@ -117,4 +125,11 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
+    ok = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
+    if ok:
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+    return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    remove_issue(hass, entry.entry_id)
