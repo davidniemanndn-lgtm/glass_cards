@@ -37,6 +37,18 @@ Copy `custom_components/glass_cards` to `/config/custom_components/`, restart, t
 
 ---
 
+## Styles: Glass and Soft
+
+Every card has a **Style** option (`look`): **Glass** (default – translucent with a light-catching rim) or **Soft** (raised, neumorphic look like [Cover Control & Schedule](https://github.com/davidniemanndn-lgtm/cover_control_schedule): separate raised buttons, grooves as dividers). Both styles share the same code, so every feature is always available in both. Light/dark mode is set separately (`card_style`).
+
+<img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/styles-glass-soft.png" alt="Glass (left) and Soft (right)" width="760">
+
+```yaml
+look: soft      # glass | soft
+```
+
+---
+
 ## Glass Window
 
 - **Top:** optional clock (seconds optional), next to it the current weather (condition, location, temperature, humidity) with the original Home Assistant weather icons. Tap opens the weather details. Without weather, the clock is centered.

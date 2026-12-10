@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.27";
+  const VERSION = "2026.12.28";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -400,6 +400,40 @@
     return box;
   };
 
+  // Stil „Soft“: erhabener Look wie Cover Control & Schedule (Neumorphismus) statt Glas
+  const SOFT_CSS = `
+    ha-card.card.soft {
+      --pz-surface: linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+      --pz-raised: 5px 5px 12px rgba(0, 0, 0, 0.45), -3px -3px 9px rgba(255, 255, 255, 0.045);
+      --pz-inset: inset 3px 3px 8px rgba(0, 0, 0, 0.5), inset -2px -2px 6px rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--pz-ring);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 45%, rgba(0, 0, 0, 0.12)), var(--pz-base);
+      box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    }
+    ha-card.card.soft.light {
+      --pz-surface: linear-gradient(145deg, #f6f8fb, #e9eef5);
+      --pz-raised: 5px 5px 11px #c3ccd9, -5px -5px 11px #ffffff;
+      --pz-inset: inset 3px 3px 7px #c8d0dc, inset -3px -3px 7px #ffffff;
+      background:
+        radial-gradient(120% 60% at 15% 0%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(120% 70% at 100% 100%, rgba(251, 146, 60, 0.08), transparent 60%),
+        linear-gradient(160deg, rgba(248, 250, 252, 0.94), rgba(226, 232, 240, 0.94));
+      box-shadow: 0 24px 50px -26px rgba(15, 23, 42, 0.35), inset 0 1px 0 #fff;
+    }
+    ha-card.card.soft::before, ha-card.card.soft::after { display: none; }
+    /* Glass Grid: einzelne erhabene Taster mit Abstand, gedrückt eingelassen */
+    .soft .grid { gap: 10px; padding: 12px; margin: 0; }
+    .soft .btn, .soft .btn.nb { border-radius: 16px; background: var(--pz-surface); box-shadow: var(--pz-raised); }
+    .soft .btn:active { background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
+    @media (hover: hover) { .soft .btn:hover { background: var(--pz-surface); box-shadow: var(--pz-raised), 0 0 0 1px color-mix(in srgb, var(--pz-text) 12%, transparent); } }
+    /* Trenner und Trennlinien als eingelassene Rille */
+    .soft .spacer { padding: 0 4px; min-height: 18px; }
+    .soft .spacer::before, .soft .spacer::after { height: 4px; border-radius: 4px; background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
+    .soft .spacer:not(.titled)::after { display: none; }
+    .soft .sep { height: 4px; border-radius: 4px; background: var(--pz-inset-bg) !important; box-shadow: var(--pz-inset); margin: 2px 0; }
+  `;
+
   const CSS = `
     :host { display: block; }
     ha-card.card {
@@ -524,14 +558,14 @@
           </div>`;
       }).join("");
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
-      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
+      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : ""}`;
       // nichts sichtbar (z. B. Button nur für andere Personen): Karte ausblenden, außer in der Editor-Vorschau
       this.style.display = items.length || isPreviewEl(this) ? "" : "none";
-      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${r}">${
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}" style="${r}">${
         items.length ? `<div class="grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${body}</div>`
           : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
       }</ha-card>`;
-      glassLight(this.shadowRoot.querySelector("ha-card"));
+      if (c.look !== "soft") glassLight(this.shadowRoot.querySelector("ha-card"));
       // Tippen und Halten (ab 500 ms) unterscheiden
       this.shadowRoot.querySelectorAll(".btn").forEach((el) => {
         const it = c.items[Number(el.dataset.i)];
@@ -612,7 +646,7 @@
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
       spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
-      styles: [["auto", "Automatischer Darkmode (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
+      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben wie Cover Control & Schedule)"]], styles: [["auto", "Automatischer Darkmode (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
     en: {
       columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
@@ -622,7 +656,7 @@
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
       spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
-      styles: [["auto", "Automatic dark mode (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
+      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised, like Cover Control & Schedule)"]], styles: [["auto", "Automatic dark mode (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
   };
 
@@ -661,6 +695,7 @@
           { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
         ] },
         { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
+        { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
       ];
     }
 
@@ -863,6 +898,7 @@
         { type: "grid", name: "", schema: [
           { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
           { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
+          { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
         ] },
       ];
     }

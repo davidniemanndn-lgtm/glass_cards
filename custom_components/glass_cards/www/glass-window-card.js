@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.27";
+  const VERSION = "2026.12.28";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -462,6 +462,40 @@
     return box;
   };
 
+  // Stil „Soft“: erhabener Look wie Cover Control & Schedule (Neumorphismus) statt Glas
+  const SOFT_CSS = `
+    ha-card.card.soft {
+      --pz-surface: linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+      --pz-raised: 5px 5px 12px rgba(0, 0, 0, 0.45), -3px -3px 9px rgba(255, 255, 255, 0.045);
+      --pz-inset: inset 3px 3px 8px rgba(0, 0, 0, 0.5), inset -2px -2px 6px rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--pz-ring);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 45%, rgba(0, 0, 0, 0.12)), var(--pz-base);
+      box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    }
+    ha-card.card.soft.light {
+      --pz-surface: linear-gradient(145deg, #f6f8fb, #e9eef5);
+      --pz-raised: 5px 5px 11px #c3ccd9, -5px -5px 11px #ffffff;
+      --pz-inset: inset 3px 3px 7px #c8d0dc, inset -3px -3px 7px #ffffff;
+      background:
+        radial-gradient(120% 60% at 15% 0%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(120% 70% at 100% 100%, rgba(251, 146, 60, 0.08), transparent 60%),
+        linear-gradient(160deg, rgba(248, 250, 252, 0.94), rgba(226, 232, 240, 0.94));
+      box-shadow: 0 24px 50px -26px rgba(15, 23, 42, 0.35), inset 0 1px 0 #fff;
+    }
+    ha-card.card.soft::before, ha-card.card.soft::after { display: none; }
+    /* Glass Grid: einzelne erhabene Taster mit Abstand, gedrückt eingelassen */
+    .soft .grid { gap: 10px; padding: 12px; margin: 0; }
+    .soft .btn, .soft .btn.nb { border-radius: 16px; background: var(--pz-surface); box-shadow: var(--pz-raised); }
+    .soft .btn:active { background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
+    @media (hover: hover) { .soft .btn:hover { background: var(--pz-surface); box-shadow: var(--pz-raised), 0 0 0 1px color-mix(in srgb, var(--pz-text) 12%, transparent); } }
+    /* Trenner und Trennlinien als eingelassene Rille */
+    .soft .spacer { padding: 0 4px; min-height: 18px; }
+    .soft .spacer::before, .soft .spacer::after { height: 4px; border-radius: 4px; background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
+    .soft .spacer:not(.titled)::after { display: none; }
+    .soft .sep { height: 4px; border-radius: 4px; background: var(--pz-inset-bg) !important; box-shadow: var(--pz-inset); margin: 2px 0; }
+  `;
+
   const CSS = `
     :host { display: block; }
     ha-card.card {
@@ -733,7 +767,7 @@
 
       const h = Number(c.height) > 0 ? `min-height:${Number(c.height)}px;` : "";
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
-      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}`;
+      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : ""}`;
       // Tages-/Nachtfarbe für Texte; Symbole und Uhr nur, wenn eingeschaltet
       let night = "";
       const tint = tintOf(c, this._hass);
@@ -749,8 +783,8 @@
       const clockNight = c.clock_night ?? c.night_clock;
       const clk = tint?.night && clockNight ? colorOf(tint.color) : c.clock_color ? colorOf(c.clock_color) : null;
       if (clk) night += `--wp-clock-text:${clk};--wp-clock-muted:color-mix(in srgb, ${clk} 70%, #000);`;
-      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
-      glassLight(this.shadowRoot.querySelector("ha-card"));
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
+      if (c.look !== "soft") glassLight(this.shadowRoot.querySelector("ha-card"));
       this.shadowRoot.querySelectorAll("[data-more]").forEach((el) =>
         el.addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", {
           detail: { entityId: el.dataset.more }, bubbles: true, composed: true,
@@ -771,7 +805,7 @@
       match: "Erkennen an (Stichwörter, kommagetrennt)", name: "Anzeigename (optional)", icon: "Symbol", color: "Farbe",
       types: "Abfallarten", add: "Abfallart hinzufügen", reset: "Standard wiederherstellen",
       hint: "Die erste passende Zeile gilt. Groß-/Kleinschreibung egal.",
-      styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
+      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben wie Cover Control & Schedule)"]], styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
       sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", clock_title: "Clock", clock_color: "Clock color (click the swatch or enter a hex value; seconds slightly darker)", clock_reset: "Use theme color", clock_night: "Follow night color (after sunset)", night_color: "Night color (click the swatch or enter a hex value)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
@@ -783,7 +817,7 @@
       match: "Match (keywords, comma separated)", name: "Display name (optional)", icon: "Icon", color: "Color",
       types: "Waste types", add: "Add waste type", reset: "Restore defaults",
       hint: "The first matching row wins. Case does not matter.",
-      styles: [["prism_auto", "Automatic dark mode (follows Home Assistant)"], ["prism", "Dark"], ["prism_light", "Light"]],
+      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised, like Cover Control & Schedule)"]], styles: [["prism_auto", "Automatic dark mode (follows Home Assistant)"], ["prism", "Dark"], ["prism_light", "Light"]],
     },
   };
 
@@ -837,6 +871,7 @@
         ] },
         { type: "expandable", name: "", title: l.sec_look, flatten: true, schema: [
           { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
+          { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
           { type: "grid", name: "", schema: [
             { name: "height", selector: { number: { min: 0, max: 300, step: 1, mode: "box" } } },
             { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
