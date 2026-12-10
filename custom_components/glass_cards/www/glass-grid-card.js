@@ -719,6 +719,8 @@
     .soft .spacer.titled { min-height: 24px; margin: 0; }
     .soft .spacer::before, .soft .spacer::after { height: 4px; border-radius: 4px; background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
     .soft .spacer:not(.titled)::after { display: none; }
+    /* direkt unter Uhr · Wetter · Müll: Trenner mittig zwischen Bereich und Buttons */
+    .soft .spacer.aw { margin: 2px 0 4px; }
     .soft .sep { height: 4px; border-radius: 4px; background: var(--pz-inset-bg) !important; box-shadow: var(--pz-inset); margin: 2px 0; }
     /* Halo: Kacheln wie Soft, Symbol im eingelassenen Kreis mit leuchtendem Ring */
     .halo .btn { gap: 8px; }
@@ -1172,7 +1174,12 @@
           // Trenner bzw. Kategorie: optional Text und Symbol, mittig zwischen Linien oder links als Überschrift
           const tl = it.title || it.icon;
           const lbl = `${it.icon ? `<ha-icon icon="${esc(iconStyled(it.icon, c))}"></ha-icon>` : ""}${it.title ? `<span>${esc(it.title)}</span>` : ""}`;
-          return `<div class="spacer${tl ? " titled" : ""}${tl && it.spacer_style === "left" ? " cat" : ""}">${tl ? `<span class="sl">${lbl}</span>` : ""}</div>`;
+          // eigener Abstand oben/unten (px, auch negativ) zum Nachjustieren
+          const num = (x) => (x === undefined || x === null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
+          const sa = num(it.space_above), sb = num(it.space_below);
+          const sst = `${sa !== null ? `margin-top:${sa}px;` : ""}${sb !== null ? `margin-bottom:${sb}px;` : ""}`;
+          const afterWin = c.items[idx - 1]?.type === "window" ? " aw" : "";
+          return `<div class="spacer${tl ? " titled" : ""}${tl && it.spacer_style === "left" ? " cat" : ""}${afterWin}"${sst ? ` style="${sst}"` : ""}>${tl ? `<span class="sl">${lbl}</span>` : ""}</div>`;
         }
         const col = colorFor(it, c, this._hass);
         const span = spanOf(it);
@@ -1341,7 +1348,7 @@
       graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von (leer = automatisch)", gauge_max: "Füllstand bis (leer = automatisch)", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (z. B. 4 °C)", mold_above: "Schimmel-Warnung ab (z. B. 70 %)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich",
-      spacer_style: "Darstellung des Trenners", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
+      spacer_style: "Darstellung des Trenners", space_above: "Abstand oben (px, negativ = näher)", space_below: "Abstand unten (px, negativ = näher)", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
       look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
     en: {
@@ -1354,7 +1361,7 @@
       graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from (empty = automatic)", gauge_max: "Gauge to (empty = automatic)", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section",
-      spacer_style: "Spacer style", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
+      spacer_style: "Spacer style", space_above: "Space above (px, negative = closer)", space_below: "Space below (px, negative = closer)", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
       look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
   };
@@ -1404,6 +1411,10 @@
           { name: "icon", selector: { icon: {} } },
         ] },
         { name: "spacer_style", selector: { select: { mode: "dropdown", options: this._l.spacer_styles.map(([value, label]) => ({ value, label })) } } },
+        { type: "grid", name: "", schema: [
+          { name: "space_above", selector: { number: { min: -40, max: 60, step: 1, mode: "box", unit_of_measurement: "px" } } },
+          { name: "space_below", selector: { number: { min: -40, max: 60, step: 1, mode: "box", unit_of_measurement: "px" } } },
+        ] },
       ];
       if (it.type === "window") return [];
       if (it.type === "group") return [{ name: "title", selector: { text: {} } }];
