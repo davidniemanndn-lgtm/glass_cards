@@ -14,7 +14,7 @@
         "title": "Weather at location",
         "description": "The weather entity follows the position of the person or device (GPS of the companion app). Data comes from Open-Meteo; only coordinates rounded to about 1 km are sent. Without a position the Home Assistant location is used.",
         "data": { "source": "Person or device", "name": "Name (optional)" },
-        "data_description": { "name": "Empty = \"Weather <person name>\"." }
+        "data_description": { "name": "Empty = \"Weather\" plus the person name." }
       },
       "cards": {
         "title": "Cards only",
