@@ -805,6 +805,8 @@
     /* Name, darunter Wert (value_position: side): Symbol im Ring, rechts daneben Name groß und Wert */
     .vside.vbig .vb .nm { line-height: 20px; font-size: 17px; font-weight: 600; opacity: 1; text-align: inherit; }
     .vside .vb .sv { font-size: 13px; line-height: 16px; font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--bt, var(--pz-text)); }
+    /* ohne Namen: der Wert ist die Hauptzeile */
+    .vside .vb .sv:only-child { font-size: 19px; line-height: 22px; font-weight: 600; opacity: 1; }
     /* Symbol und Textblock immer auf gleicher Höhe (vertikal mittig zueinander) */
     ha-card.card.vbig .btn { align-items: center; }
     .vbig .in > .iw, .vbig .in > .vb { align-self: center; }
