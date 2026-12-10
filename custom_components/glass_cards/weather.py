@@ -105,13 +105,13 @@ class LocationWeather(WeatherEntity):
     def _location_name(self) -> str:
         german = (self.hass.config.language or "").startswith("de")
         st = self.hass.states.get(self._source)
+        home = "Zuhause" if german else "Home"
         if st is None or st.attributes.get("latitude") is None:
-            return self.hass.config.location_name or ""
+            return home  # keine Position: Wetter am Ort von Home Assistant
         if st.state in ("not_home", "unknown", "unavailable"):
             return "Unterwegs" if german else "Away"
         if st.state == "home":
-            zone = self.hass.states.get("zone.home")
-            return (zone.attributes.get("friendly_name") if zone else None) or self.hass.config.location_name or st.state
+            return home
         return st.state  # Name der Zone, in der das Gerät gerade ist
 
     # --- Lebenszyklus -------------------------------------------------------------
