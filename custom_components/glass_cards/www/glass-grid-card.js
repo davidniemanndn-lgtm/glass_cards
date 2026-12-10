@@ -4,8 +4,72 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.45";
+  const VERSION = "2026.12.47";
   const CARD = "glass-grid-card";
+  // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
+  const MODERN_ICONS = {
+    "mdi:sofa": "mdi:sofa-outline", "mdi:bed": "mdi:bed-outline", "mdi:chair-rolling": "mdi:desk-lamp", "mdi:desk": "mdi:desk-lamp",
+    "mdi:duck": "mdi:shower-head", "mdi:tree": "mdi:tree-outline", "mdi:shield": "mdi:shield-home-outline", "mdi:shield-home": "mdi:shield-home-outline",
+    "mdi:home": "mdi:home-outline", "mdi:function": "mdi:function-variant", "mdi:printer-3d": "mdi:printer-3d-nozzle-outline",
+    "mdi:tools": "mdi:wrench-outline", "mdi:wrench": "mdi:wrench-outline", "mdi:printer": "mdi:printer-outline", "mdi:lightbulb": "mdi:lightbulb-outline",
+    "mdi:bell": "mdi:bell-outline", "mdi:cog": "mdi:cog-outline", "mdi:account": "mdi:account-outline", "mdi:calendar": "mdi:calendar-outline",
+    "mdi:car": "mdi:car-outline", "mdi:heart": "mdi:heart-outline", "mdi:star": "mdi:star-outline", "mdi:lock": "mdi:lock-outline",
+    "mdi:camera": "mdi:camera-outline", "mdi:information": "mdi:information-outline", "mdi:water": "mdi:water-outline", "mdi:flash": "mdi:flash-outline",
+    "mdi:trash-can": "mdi:trash-can-outline", "mdi:delete": "mdi:delete-outline", "mdi:map-marker": "mdi:map-marker-outline", "mdi:flower": "mdi:flower-outline",
+    "mdi:sprout": "mdi:sprout-outline", "mdi:battery": "mdi:battery-outline", "mdi:alarm-light": "mdi:alarm-light-outline", "mdi:music-note": "mdi:music-note-outline",
+    "mdi:garage": "mdi:garage-variant", "mdi:silverware-fork-knife": "mdi:silverware-variant", "mdi:solar-power": "mdi:solar-power-variant-outline",
+  };
+  // Editor: Schalter „Name anzeigen“ (an = Standard) wird als hide_name gespeichert
+  const withShow = (d) => ({ ...d, show_name: !d.hide_name, show_frost: !d.frost_hide, show_mold: !d.mold_hide,
+    ...(["spacer", "placeholder"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none" }) });
+  const fromShow = (v) => {
+    const { show_name, show_frost, show_mold, ...rest } = v;
+    if (show_name !== undefined) rest.hide_name = !show_name;
+    if (show_frost !== undefined) rest.frost_hide = !show_frost;
+    if (show_mold !== undefined) rest.mold_hide = !show_mold;
+    return rest;
+  };
+  // Art des Messwerts (für Ringfarbe „Automatisch“ und passende Optionen im Editor)
+  const kindOf = (hass, it) => {
+    const st = hass?.states?.[it?.value_entity || it?.entity];
+    if (!st) return "";
+    const u = st.attributes.unit_of_measurement || "";
+    const dc = st.attributes.device_class || "";
+    if (dc === "temperature" || /°[CF]/.test(u)) return "temp";
+    if (dc === "humidity" || dc === "moisture") return "hum";
+    if (["power", "energy"].includes(dc) || /^(k|M)?W(h)?$/.test(u)) return "power";
+    return Number.isFinite(Number(st.state)) ? "number" : "";
+  };
+  const autoMode = (kind) => ({ temp: "scale", hum: "humidity", power: "power" }[kind] || "single");
+  /** Editor: Füllstand- und Warn-Optionen nur, wenn sie zum Messwert passen. */
+  const gaugeSchema = (it, hass, l) => {
+    const kind = kindOf(hass, it);
+    if (!kind) return [];
+    const out = [{ name: "gauge", selector: { boolean: {} } }];
+    if (it?.gauge) {
+      const allowed = { temp: ["scale"], hum: ["humidity"], power: ["power"], number: ["power"] }[kind] || [];
+      const modes = l.gauge_modes.filter(([v]) => v === "auto" || v === "single" || allowed.includes(v));
+      out.push(
+        { name: "gauge_mode", selector: { select: { mode: "dropdown", options: modes.map(([value, label]) => ({ value, label })) } } },
+        { type: "grid", name: "", schema: [
+          { name: "gauge_min", selector: { number: { mode: "box", step: "any" } } },
+          { name: "gauge_max", selector: { number: { mode: "box", step: "any" } } },
+        ] },
+      );
+      if ((it.gauge_mode || "auto") !== "single") out.push({ name: "gauge_night", selector: { boolean: {} } });
+    }
+    if (kind === "temp") out.push({ type: "grid", name: "", schema: [
+      { name: "show_frost", selector: { boolean: {} } },
+      { name: "frost_below", selector: { number: { mode: "box", step: "any" } } },
+    ] });
+    if (kind === "hum") out.push({ type: "grid", name: "", schema: [
+      { name: "show_mold", selector: { boolean: {} } },
+      { name: "mold_above", selector: { number: { mode: "box", step: "any" } } },
+    ] });
+    if (kind === "temp" || kind === "hum") out.push({ name: "warn_blink", selector: { boolean: {} } });
+    return out;
+  };
+  const iconStyled = (icon, c) => (c?.icon_style === "modern" && MODERN_ICONS[icon]) || icon;
   // Einträge, die keine Buttons sind (Trenner, Platzhalter)
   const NOT_BTN = ["spacer", "placeholder"];
 
@@ -25,7 +89,9 @@
     const tint = tintOf(c, hass);
     const base = tint ? toCss(tint.color) : null;
     const rule = stateRule(item, hass);
-    return { icon: rule ? toCss(rule.color) : base, text: base, blink: rule && rule.blink ? Math.max(0.2, Number(rule.speed) || 1) : 0 };
+    // Symbole: Zustandsfarbe > Nachtfarbe > eigene Symbolfarbe (icon_color) > Standard-Hellblau; die Tagesfarbe gilt nur für Text
+    const icon = rule ? toCss(rule.color) : tint?.night ? base : c.icon_color ? toCss(c.icon_color) : null;
+    return { icon, text: base, blink: rule && rule.blink ? Math.max(0.2, Number(rule.speed) || 1) : 0 };
   };
 
   // Glas-Look wie „Liquid Glass“: spiegelnder Verlaufsrand, Lichtreflex folgt Maus/Finger
@@ -369,6 +435,42 @@
     ];
   };
 
+  /** Editor eines Buttons (Kachelkarte und Einzelbutton gleich): Abschnitte Aussehen, Funktion, Messwert. */
+  const effTap = (it) => it.tap_action || (it.navigation_path ? "navigate" : it.entity ? "more-info" : "navigate");
+  const buttonSchema = (it, hass, l, spanMax) => {
+    const tap = effTap(it);
+    const hold = it.hold_action || "none";
+    const acts = l.acts.map(([value, label]) => ({ value, label }));
+    const dom = String(it.entity || "").split(".")[0];
+    const sec = (name, schema, expanded = true) => ({ type: "expandable", name, flatten: true, expanded, schema });
+    const look = [
+      { type: "grid", name: "", schema: [
+        { name: "name", selector: { text: {} } },
+        { name: "icon", selector: { icon: {} } },
+      ] },
+      { type: "grid", name: "", schema: [
+        { name: "show_name", selector: { boolean: {} } },
+        { name: "big_icon", selector: { boolean: {} } },
+      ] },
+    ];
+    if (spanMax) look.push({ name: "span", selector: { number: { min: 1, max: spanMax, step: 1, mode: "slider" } } });
+    const fn = [
+      { type: "grid", name: "", schema: [
+        { name: "tap_action", selector: { select: { mode: "dropdown", options: acts } } },
+        { name: "hold_action", selector: { select: { mode: "dropdown", options: acts } } },
+      ] },
+    ];
+    if (tap === "navigate" || hold === "navigate") fn.push({ name: "navigation_path", selector: { navigation: {} } });
+    fn.push({ name: "entity", selector: { entity: {} } });
+    if ((tap === "toggle" || hold === "toggle") && ["alarm_control_panel", "lock"].includes(dom)) {
+      const modes = Object.entries(l.acts[0][1].startsWith("Navigieren") ? MODE_LABELS.de : MODE_LABELS.en).map(([value, label]) => ({ value, label }));
+      if (dom === "alarm_control_panel") fn.push({ name: "alarm_mode", selector: { select: { mode: "dropdown", options: modes } } });
+    }
+    if (tap === "toggle" || hold === "toggle") fn.push({ name: "confirm", selector: { boolean: {} } });
+    const val = [{ name: "value_entity", selector: { entity: {} } }, ...gaugeSchema(it, hass, l)];
+    return [sec("sec_btn_look", look), sec("sec_btn_fn", fn), sec("sec_btn_value", val, !!it.value_entity)];
+  };
+
   // Benutzerrechte nach gemeinsamem Standard: „Wer sieht es“ / „Wer darf bedienen“ (HA-Benutzerkonten)
   // Schlüssel: <p>visible_users, <p>visible_mode (only|except), restricted_users + restricted_mode (Glass Cards: view = nur ansehen).
   // Alt: users / waste_users (= only), view_only_users (= restricted, view).
@@ -565,12 +667,24 @@
     .soft .spacer::before, .soft .spacer::after { height: 4px; border-radius: 4px; background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
     .soft .spacer:not(.titled)::after { display: none; }
     .soft .sep { height: 4px; border-radius: 4px; background: var(--pz-inset-bg) !important; box-shadow: var(--pz-inset); margin: 2px 0; }
+    /* Halo: Kacheln wie Soft, Symbol im eingelassenen Kreis mit leuchtendem Ring */
+    .halo .btn { gap: 8px; }
+    .halo .btn ha-icon, .halo .btn ha-state-icon {
+      --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46);
+      width: calc(var(--pb-icon, 56px) * 0.95); height: calc(var(--pb-icon, 56px) * 0.95); box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center; border-radius: 50%;
+      background: var(--pz-inset-bg); box-shadow: var(--pz-inset);
+      border: 1.5px solid color-mix(in srgb, var(--bi, var(--pz-icon)) 55%, transparent);
+      filter: drop-shadow(0 0 6px color-mix(in srgb, var(--bi, var(--pz-icon)) 55%, transparent));
+    }
+    .halo .btn .nm { font-size: 14px; font-weight: 600; }
   `;
 
   const CSS = `
     :host { display: block; }
     ha-card.card {
       --pz-text: #f4f4f5;
+      --pz-icon: #38bdf8; /* Standard-Symbolfarbe: Hellblau wie Jalousie-/Thermostat-Karten */
       --pz-muted: #a1a1aa;
       --pz-inset-bg: rgba(0, 0, 0, 0.22);
       --pz-line: rgba(255, 255, 255, 0.08);
@@ -585,6 +699,7 @@
     }
     ha-card.card.light {
       --pz-text: #1e293b;
+      --pz-icon: #0284c7;
       --pz-muted: #64748b;
       --pz-inset-bg: #e6ebf2;
       --pz-line: #cbd5e1;
@@ -600,19 +715,127 @@
     .btn {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
       position: relative;
+      container-type: size; /* großes Symbol richtet sich auch nach der Kachelbreite */
       box-sizing: border-box; padding: 8px; min-width: 0; cursor: pointer;
       box-shadow: inset -1px -1px 0 var(--pz-line);
       -webkit-tap-highlight-color: transparent; transition: background .15s;
     }
     @media (hover: hover) { .btn:hover { background: rgba(255, 255, 255, 0.05); box-shadow: inset -1px -1px 0 var(--pz-line), inset 0 0 0 1px rgba(255, 255, 255, 0.09); } }
     .btn:active { background: rgba(0, 0, 0, 0.18); }
-    .btn ha-icon, .btn ha-state-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-text)); }
+    .btn ha-icon, .btn ha-state-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-icon, var(--pz-text))); }
     /* Messwert oben rechts (z. B. Leistung), als Glas-Pille */
     .btn .val { position: absolute; top: 8px; right: 8px; max-width: calc(100% - 16px); box-sizing: border-box;
       padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 17px;
       font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       color: var(--bt, var(--pz-text)); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); }
     ha-card.card.light .btn .val { background: rgba(15, 23, 42, 0.06); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10); }
+    /* Messwert unter dem Namen (value_position: bottom), für schmale Buttons */
+    .btn .val.below { position: static; margin-top: 2px; max-width: 100%; }
+    /* Einzelbutton in Soft/Halo: die erhabene Kachel ist selbst die Karte (kein doppelter Rahmen) */
+    ha-card.card.soft.single { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; overflow: visible; }
+    .soft.single .grid { padding: 0; }
+    /* Ring als Füllstand (gauge): Kreis mit Bogen in Symbolfarbe, Rest dezent */
+    ha-card.card .btn.gauge ha-icon, ha-card.card .btn.gauge ha-state-icon {
+      width: calc(var(--pb-icon, 56px) * 0.95); height: calc(var(--pb-icon, 56px) * 0.95); box-sizing: border-box; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46);
+      border: 0; box-shadow: none;
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, var(--bi, var(--pz-icon, var(--pz-text))) var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, transparent) 0);
+      filter: drop-shadow(0 0 6px color-mix(in srgb, var(--bi, var(--pz-icon)) 45%, transparent));
+    }
+    /* Farbskala: Bogen nach gefühlter Temperatur (bei −20 … 40 °C): 0 °C blau, 10 °C türkis, 16 °C grün, 24 °C gelb, 28 °C orange, 31 °C rot, ab 35 °C dunkelrot */
+    ha-card.card .btn.gauge.gscale ha-icon, ha-card.card .btn.gauge.gscale ha-state-icon {
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, transparent var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, #1c1c1e) 0),
+        conic-gradient(from 180deg, #60a5fa, #22d3ee 25%, #4ade80 40%, #a3e635 52%, #facc15 60%, #fb923c 69%, #ef4444 77%, #b91c1c 88%, #7f1d1d);
+      filter: none;
+    }
+    /* Name, darunter Wert (value_position: side): Symbol im Ring, rechts daneben Name groß und Wert */
+    .vside.vbig .vb .nm { line-height: 20px; font-size: 17px; font-weight: 600; opacity: 1; text-align: inherit; }
+    .vside .vb .sv { font-size: 13px; line-height: 16px; font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--bt, var(--pz-text)); }
+    /* Symbol und Textblock immer auf gleicher Höhe (vertikal mittig zueinander) */
+    ha-card.card.vbig .btn { align-items: center; }
+    .vbig .btn > .iw, .vbig .btn > .vb { align-self: center; }
+    .vbig .vb { display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+    /* Ausrichtung der Inhalte (align: left | center | right) */
+    .al-left:not(.vbig) .btn { align-items: flex-start; } .al-right:not(.vbig) .btn { align-items: flex-end; }
+    .al-left.vbig .btn { justify-content: flex-start; padding-left: 16px; } .al-right.vbig .btn { justify-content: flex-end; padding-right: 16px; }
+    .al-left .vb { align-items: flex-start; text-align: left; } .al-right .vb { align-items: flex-end; text-align: right; }
+    .al-left .btn .nm { text-align: left; } .al-right .btn .nm { text-align: right; }
+    .al-left:not(.vbig) .btn { padding-left: 16px; } .al-right:not(.vbig) .btn { padding-right: 16px; }
+    /* Farbskala Energie: wenig grün, viel rot */
+    ha-card.card .btn.gauge.gscale.gpow ha-icon, ha-card.card .btn.gauge.gscale.gpow ha-state-icon {
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, transparent var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, #1c1c1e) 0),
+        conic-gradient(from 180deg, #4ade80, #a3e635 25%, #facc15 45%, #fb923c 65%, #ef4444 82%, #7f1d1d);
+    }
+    /* Farbskala Luftfeuchte: trocken orange, ideal 40–60 % grün, feucht blau, über 70 % violett */
+    ha-card.card .btn.gauge.gscale.ghum ha-icon, ha-card.card .btn.gauge.gscale.ghum ha-state-icon {
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, transparent var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, #1c1c1e) 0),
+        conic-gradient(from 180deg, #f97316, #fbbf24 28%, #a3e635 36%, #4ade80 42%, #4ade80 58%, #22d3ee 64%, #3b82f6 72%, #6d28d9 86%, #4c1d95);
+    }
+    /* Minus: Bogen läuft vom Nullpunkt gegen den Uhrzeigersinn, Farbskala von Blau (knapp unter null) bis Weiß (sehr kalt) */
+    ha-card.card .btn.gauge.gneg ha-icon, ha-card.card .btn.gauge.gneg ha-state-icon {
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, color-mix(in srgb, var(--pz-text) 10%, transparent) var(--gq, 100%), var(--bi, var(--pz-icon, var(--pz-text))) 0);
+    }
+    ha-card.card .btn.gauge.gscale.gneg ha-icon, ha-card.card .btn.gauge.gscale.gneg ha-state-icon {
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, color-mix(in srgb, var(--pz-text) 10%, #1c1c1e) var(--gq, 100%), transparent 0),
+        conic-gradient(from 180deg, #ffffff, #e0f2fe 30%, #93c5fd 65%, #3b82f6);
+    }
+    /* Warnung (Frost/Schimmel): ganzer Ring in Warnfarbe; 10 s nach dem Erscheinen blinkt das Warnsymbol in der Mitte */
+    .iw { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
+    .btn.warn-frost { --wc: #7dd3fc; }
+    .btn.warn-mold { --wc: #c084fc; }
+    ha-card.card .btn.warn-frost .iw > :is(ha-icon, ha-state-icon):not(.wicon),
+    ha-card.card .btn.warn-mold .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
+      width: calc(var(--pb-icon, 56px) * 0.95); height: calc(var(--pb-icon, 56px) * 0.95); box-sizing: border-box; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46);
+      border: 0 !important; box-shadow: none !important;
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%), var(--wc) !important;
+      animation: gg-breathe 3.2s ease-in-out infinite;
+    }
+    /* mit Füllstand: Bogen bis zum Wert in Warnfarbe (Minus gegen den Uhrzeigersinn), Rest dezent */
+    ha-card.card .btn.gauge:is(.warn-frost, .warn-mold) .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, var(--wc) var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, transparent) 0) !important;
+    }
+    ha-card.card .btn.gauge.gneg:is(.warn-frost, .warn-mold) .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
+      background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
+        conic-gradient(from 180deg, color-mix(in srgb, var(--pz-text) 10%, transparent) var(--gq, 100%), var(--wc) 0) !important;
+    }
+    @keyframes gg-breathe {
+      0%, 100% { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--wc) 35%, transparent)); }
+      50% { filter: drop-shadow(0 0 11px color-mix(in srgb, var(--wc) 95%, transparent)); }
+    }
+    ha-card.card .btn .iw ha-icon.wicon { position: absolute; inset: 0; margin: auto; width: auto !important; height: auto !important; display: flex;
+      align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.46) !important; color: var(--wc) !important;
+      background: none !important; border: 0 !important; box-shadow: none !important; filter: drop-shadow(0 0 5px var(--wc)) !important; opacity: 0; pointer-events: none; }
+    ha-card.card.warnon .btn .iw ha-icon.wicon { opacity: 1; animation: gg-blink 1.4s ease-in-out infinite; }
+    ha-card.card.warnon .btn .iw:has(.wicon) > :is(ha-icon, ha-state-icon):not(.wicon) { color: transparent !important; }
+    /* Variante C (Wert groß): Warnung als kleines Abzeichen oben rechts am Ring */
+    .vbig .iw { position: relative; display: inline-flex; flex: none; }
+    ha-card.card.vbig .btn .iw ha-icon.frost { top: -7px; left: auto; right: -9px; --mdc-icon-size: 18px !important;
+      width: 24px !important; height: 24px !important; display: flex !important; align-items: center; justify-content: center;
+      border-radius: 50%; background: var(--pz-base) !important; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent) !important; }
+    ha-card.card .btn ha-icon.frost.mold { color: #c084fc !important; filter: drop-shadow(0 0 5px rgba(192, 132, 252, 0.8)) !important; }
+    /* Frost-Flocke oben links */
+    ha-card.card .btn ha-icon.frost { position: absolute; top: 8px; left: 9px; width: auto !important; height: auto !important; --mdc-icon-size: 22px !important;
+      background: none !important; border: 0 !important; box-shadow: none !important; color: #7dd3fc !important;
+      filter: drop-shadow(0 0 5px rgba(125, 211, 252, 0.8)) !important; }
+    /* Wert groß neben kleinem Symbol (value_position: big), z. B. für Temperatur */
+    .vbig .btn { flex-direction: row; gap: 14px; }
+    .vbig .vb { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+    .vbig .vb .nm { font-size: 12px; font-weight: 500; opacity: 0.7; text-align: left; }
+    .btn .val.big { position: static; background: none; box-shadow: none; padding: 0; max-width: 100%;
+      font-size: 26px; line-height: 30px; font-weight: 600; color: var(--bt, var(--pz-text)); }
+    /* Plakette unten am Symbol bzw. Ring (value_position: ring) */
+    .btn .val.ring { position: static; margin-top: -15px; z-index: 1; max-width: 100%; font-size: 13px; line-height: 17px; padding: 2px 9px;
+      color: var(--bi, var(--pz-icon, var(--pz-text))); background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)), color-mix(in srgb, var(--pz-base) 35%, transparent);
+      backdrop-filter: blur(4px) saturate(160%); -webkit-backdrop-filter: blur(4px) saturate(160%);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bi, var(--pz-icon, var(--pz-text))) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
     .btn .nm { font-size: 16px; font-weight: 500; color: var(--bt, var(--pz-text)); text-align: center;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     /* horizontaler Trenner über die ganze Breite */
@@ -630,11 +853,21 @@
     .spacer::after { background: linear-gradient(90deg, var(--sp-line), var(--sp-line) 70%, transparent); }
     .spacer:not(.titled) { gap: 0; }
     .spacer.titled { min-height: 32px; }
+    .spacer .sl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .spacer .sl { font-size: 13px; }
+    .spacer .sl ha-icon { --mdc-icon-size: 19px; color: var(--pz-icon, var(--pz-muted)); }
+    /* Kategorie: Symbol und Text links, Linie danach */
+    .spacer.cat { font-size: 15px; letter-spacing: 0.04em; color: var(--pz-text); padding-top: 4px; }
+    .spacer.cat::before { display: none; }
+    .spacer.cat .sl { font-size: 15px; gap: 8px; }
+    .spacer.cat .sl ha-icon { --mdc-icon-size: 21px; }
     /* Buttons direkt über einem Trenner ohne eigene untere Linie */
     .btn.nb { box-shadow: inset -1px 0 0 var(--pz-line); }
     /* Symbol blinkt im eingestellten Takt (Dauer eines Blinkzyklus) */
     .btn.blink ha-icon { animation: gg-blink var(--blink, 1s) ease-in-out infinite; }
     @keyframes gg-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+    /* Warnsymbol (Frost/Schimmel) blinkt, wenn eingeschaltet */
+    ha-card.card.warnon .btn ha-icon.frost.wblink { animation: gg-blink 1.4s ease-in-out infinite; }
     .empty { padding: 24px; text-align: center; color: var(--pz-muted); }
     .btn.hid { opacity: 0.4; }
     .btn.ro { cursor: default; }
@@ -660,18 +893,54 @@
     /** Symbol des Buttons; ohne eigenes (oder nur dem Platzhalter) das Symbol der Entität. */
     _icon(it) {
       const own = it.icon && !(it.icon === "mdi:gesture-tap-button" && it.entity) ? it.icon : "";
-      if (own) return `<ha-icon icon="${esc(own)}"></ha-icon>`;
+      if (own) return `<ha-icon icon="${esc(iconStyled(own, this._config))}"></ha-icon>`;
       if (it.entity && this._hass?.states?.[it.entity]) return `<ha-state-icon data-ent="${esc(it.entity)}"></ha-state-icon>`;
       return it.icon ? `<ha-icon icon="${esc(it.icon)}"></ha-icon>` : "";
     }
 
+    /** Frost-Flocke (Glättewarnung): Messwert ist eine Zahl und liegt bei oder unter frost_below. */
+    /** Warnung: "frost" (Wert bei/unter frost_below), "mold" (Wert bei/über mold_above) oder "". */
+    _warn(it) {
+      const v = Number(this._hass?.states?.[it.value_entity || it.entity]?.state);
+      if (!Number.isFinite(v)) return "";
+      const set = (x) => x !== undefined && x !== null && x !== "";
+      if (!it.frost_hide && set(it.frost_below) && v <= Number(it.frost_below)) return "frost";
+      if (!it.mold_hide && set(it.mold_above) && v >= Number(it.mold_above)) return "mold";
+      return "";
+    }
+
+    /** Füllstand des Rings in Prozent (gauge), sonst null. Bereich: eigener, sonst % = 0–100, °C = 0–40, sonst 0–100. */
+    _gauge(it) {
+      if (!it.gauge) return null;
+      const st = this._hass?.states?.[it.value_entity || it.entity];
+      const v = Number(st?.state);
+      if (!st || !Number.isFinite(v)) return null;
+      const unit = st.attributes.unit_of_measurement || "";
+      const auto = unit === "%" ? [0, 100] : /°C/.test(unit) ? [-20, 40] : /°F/.test(unit) ? [-4, 104]
+        : unit === "W" ? [0, 1000] : unit === "kW" ? [0, 5] : unit === "kWh" ? [0, 20] : unit === "Wh" ? [0, 1000] : [0, 100];
+      const lo = Number.isFinite(Number(it.gauge_min)) && it.gauge_min !== "" && it.gauge_min !== null && it.gauge_min !== undefined ? Number(it.gauge_min) : auto[0];
+      const hi = Number.isFinite(Number(it.gauge_max)) && it.gauge_max !== "" && it.gauge_max !== null && it.gauge_max !== undefined ? Number(it.gauge_max) : auto[1];
+      if (!(hi > lo)) return 0;
+      // Bereich über null hinweg (z. B. −20 … 40 °C): Nullpunkt unten, plus im, minus gegen den Uhrzeigersinn (negativ = Minus)
+      if (lo < 0 && hi > 0) return v >= 0 ? Math.round(Math.min(1, v / hi) * 100) : -Math.round(Math.min(1, v / lo) * 100);
+      return Math.round(Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100);
+    }
+
     /** Kleiner Messwert oben rechts (Zustand mit Einheit, z. B. „25 W“). */
-    _value(it) {
+    /** Messwert als Text mit Einheit (z. B. „45 W“). */
+    _valText(it) {
+      const st = this._hass?.states?.[it.value_entity];
+      if (!st) return "";
+      return this._hass.formatEntityState ? this._hass.formatEntityState(st)
+        : `${st.state}${st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : ""}`;
+    }
+
+    _value(it, below = false) {
       const st = it.value_entity ? this._hass?.states?.[it.value_entity] : null;
       if (!st) return "";
       const txt = this._hass.formatEntityState ? this._hass.formatEntityState(st)
         : `${st.state}${st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : ""}`;
-      return `<div class="val">${esc(txt)}</div>`;
+      return `<div class="val${below ? ` ${below}` : ""}">${esc(txt)}</div>`;
     }
 
     set hass(hass) {
@@ -680,6 +949,30 @@
       const ents = this._config.items.flatMap((i) => [i.entity, i.value_entity]).filter(Boolean);
       const key = [hass.states["sun.sun"]?.state, centralDesign(hass)?.last_updated, hass.themes?.darkMode, hass.user?.id, ...ents.map((e) => hass.states[e]?.state)].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
+    }
+
+    // Warnsymbole blinken 3 s, sobald die Karte sichtbar wird (Laden, Hinscrollen)
+    connectedCallback() {
+      if (this._io || typeof IntersectionObserver === "undefined") return;
+      this._io = new IntersectionObserver((entries) => {
+        const vis = entries.some((e) => e.isIntersecting);
+        if (vis && !this._seen) this._blinkWarn();
+        this._seen = vis;
+      }, { threshold: 0.3 });
+      this._io.observe(this);
+    }
+
+    disconnectedCallback() {
+      this._io?.disconnect();
+      this._io = null;
+      this._seen = false;
+    }
+
+    _blinkWarn() {
+      this._warnUntil = Date.now() + 3000;
+      this.shadowRoot?.querySelector("ha-card")?.classList.add("warnon");
+      clearTimeout(this._warnT);
+      this._warnT = setTimeout(() => this.shadowRoot?.querySelector("ha-card")?.classList.remove("warnon"), 3000);
     }
 
     getCardSize() {
@@ -722,26 +1015,45 @@
           return `<div class="ph" style="height:${h}px;${sp > 1 ? `grid-column:span ${sp};` : ""}"></div>`;
         }
         if (it.type === "spacer") {
-          return `<div class="spacer${it.title ? " titled" : ""}">${esc(it.title || "")}</div>`;
+          // Trenner bzw. Kategorie: optional Text und Symbol, mittig zwischen Linien oder links als Überschrift
+          const tl = it.title || it.icon;
+          const lbl = `${it.icon ? `<ha-icon icon="${esc(iconStyled(it.icon, c))}"></ha-icon>` : ""}${it.title ? `<span>${esc(it.title)}</span>` : ""}`;
+          return `<div class="spacer${tl ? " titled" : ""}${tl && it.spacer_style === "left" ? " cat" : ""}">${tl ? `<span class="sl">${lbl}</span>` : ""}</div>`;
         }
         const col = colorFor(it, c, this._hass);
         const span = spanOf(it);
-        const style = `height:${h}px;${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${Math.max(16, Number(c.icon_size) || 56)}px;${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
+        // Großes Symbol: füllt die Kachel (mit etwas Rand), ohne Namen noch größer
+        const showName = !it.hide_name;
+        const halo = c.look === "halo";
+        const iconPx = it.big_icon
+          ? Math.round(h * (halo ? (showName ? 0.56 : 0.69) : (showName ? 0.5 : 0.63)))
+          : Math.max(16, Number(c.icon_size) || 56);
+        const gpv = this._gauge(it);
+        const style = `height:${h}px;${gpv !== null ? `--gp:${Math.abs(gpv)}%;--gq:${100 - Math.abs(gpv)}%;` : ""}${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${it.big_icon ? `min(${iconPx}px, ${halo ? 82 : 86}cqw)` : `${iconPx}px`};${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
         // ohne eigenen Namen: Name der Entität
         const nm = it.name || (it.entity ? this._hass?.states?.[it.entity]?.attributes?.friendly_name : "") || "";
+        const nmShown = it.hide_name ? "" : nm;
         const hid = !visible(it, this._hass);
         const ro = viewOnlyBy(it, this._hass);
-        return `<div class="btn${noBottom.has(it) ? " nb" : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}">
-            ${this._value(it)}
-            ${this._icon(it)}
-            ${nm ? `<div class="nm">${esc(nm)}</div>` : ""}
+        const gp = this._gauge(it);
+        const gm = !it.gauge_mode || it.gauge_mode === "auto" ? autoMode(kindOf(this._hass, it)) : it.gauge_mode;
+        const wk = this._warn(it);
+        return `<div class="btn${wk ? ` warn-${wk}` : ""}${noBottom.has(it) ? " nb" : ""}${gp !== null ? ` gauge${gp < 0 ? " gneg" : ""}${gm !== "single" && !(it.gauge_night && tintOf(c, this._hass)?.night) ? ` gscale${gm === "humidity" ? " ghum" : gm === "power" ? " gpow" : ""}` : ""}` : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}">
+            ${["bottom", "ring", "big", "side"].includes(c.value_position) ? "" : this._value(it)}
+            <span class="iw">${this._icon(it)}${wk && it.warn_blink ? `<ha-icon class="wicon" icon="${wk === "frost" ? "mdi:snowflake" : "mdi:bacteria-outline"}"></ha-icon>` : ""}</span>
+            ${c.value_position === "ring" ? this._value(it, "ring") : ""}
+            ${c.value_position === "side"
+              ? `<div class="vb">${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${it.value_entity && this._hass?.states?.[it.value_entity] ? `<div class="sv">${esc(this._valText(it))}</div>` : ""}</div>`
+              : c.value_position === "big"
+              ? `<div class="vb">${this._value(it, "big")}${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}</div>`
+              : `${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${c.value_position === "bottom" ? this._value(it, "below") : ""}`}
           </div>`;
       }).join("");
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
-      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : ""}`;
+      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}${c._single ? " single" : ""}${c.value_position === "big" ? " vbig" : c.value_position === "side" ? " vbig vside" : ""}${c.align === "left" ? " al-left" : c.align === "right" ? " al-right" : ""}`;
       // nichts sichtbar (z. B. Button nur für andere Personen): Karte ausblenden, außer in der Editor-Vorschau
       this.style.display = items.length || isPreviewEl(this) ? "" : "none";
-      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}" style="${r}">${
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}${Date.now() < (this._warnUntil || 0) ? " warnon" : ""}" style="${r}">${
         items.length ? `<div class="grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${body}</div>`
           : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
       }</ha-card>`;
@@ -750,7 +1062,7 @@
         el.hass = this._hass;
         el.stateObj = this._hass.states[el.dataset.ent];
       });
-      if (c.look !== "soft") glassLight(this.shadowRoot.querySelector("ha-card"));
+      if (c.look !== "soft" && c.look !== "halo") glassLight(this.shadowRoot.querySelector("ha-card"));
       // Tippen und Halten (ab 500 ms) unterscheiden
       this.shadowRoot.querySelectorAll(".btn").forEach((el) => {
         const it = c.items[Number(el.dataset.i)];
@@ -825,23 +1137,23 @@
   const EL = {
     de: {
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
-      name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
-      entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)", span: "Breite (Spalten)", value_entity: "Messwert oben rechts (optional, z. B. Leistung in W oder Strom in A)",
+      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Beim Tippen", hold_action: "Beim Gedrückthalten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren zu Dashboard oder Link"], ["toggle", "Entität schalten (an/aus)"], ["more-info", "Details der Entität öffnen"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
+      name: "Name", icon: "Symbol", navigation_path: "Ziel: Dashboard oder Link",
+      entity: "Entität (wird geschaltet bzw. bestimmt Symbol, Name und Farbe)", span: "Breite (Spalten)", value_entity: "Messwert (optional, z. B. Temperatur, Luftfeuchte, Leistung)", sec_btn_look: "Aussehen", sec_btn_fn: "Funktion", sec_btn_value: "Messwert und Ring", sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von (leer = automatisch)", gauge_max: "Füllstand bis (leer = automatisch)", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (z. B. 4 °C)", mold_above: "Schimmel-Warnung ab (z. B. 70 %)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter",
-      spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
-      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
+      spacer_style: "Darstellung des Trenners", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
+      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
     en: {
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
-      name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
-      entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)", span: "Width (columns)", value_entity: "Value top right (optional, e.g. power in W or current in A)",
+      night_title: "Night color (after sunset)", tap_action: "On tap", hold_action: "On hold", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Go to dashboard or link"], ["toggle", "Switch the entity (on/off)"], ["more-info", "Open entity details"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
+      name: "Name", icon: "Icon", navigation_path: "Target: dashboard or link",
+      entity: "Entity (switched, and sets icon, name and color)", span: "Width (columns)", value_entity: "Value (optional, e.g. temperature, humidity, power)", sec_btn_look: "Appearance", sec_btn_fn: "Function", sec_btn_value: "Value and ring", sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from (empty = automatic)", gauge_max: "Gauge to (empty = automatic)", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder",
-      spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
-      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
+      spacer_style: "Spacer style", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
+      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
   };
 
@@ -867,34 +1179,32 @@
 
     _mainSchema() {
       const l = this._l;
+      const sel = (name, list) => ({ name, selector: { select: { mode: "dropdown", options: list.map(([value, label]) => ({ value, label })) } } });
+      const num = (name, min, max) => ({ name, selector: { number: { min, max, step: 1, mode: "box" } } });
       return [
-        { type: "grid", name: "", schema: [
-          { name: "columns", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
-          { name: "button_height", selector: { number: { min: 40, max: 300, step: 1, mode: "box" } } },
+        { type: "expandable", name: "sec_card_style", flatten: true, expanded: true, schema: [
+          sel("look", l.looks), sel("icon_style", l.icon_styles), sel("card_style", l.styles),
         ] },
-        { type: "grid", name: "", schema: [
-          { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
-          { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
+        { type: "expandable", name: "sec_card_type", flatten: true, expanded: true, schema: [
+          sel("value_position", l.value_positions), sel("align", l.aligns),
         ] },
-        { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
-        { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
+        { type: "expandable", name: "sec_card_size", flatten: true, expanded: false, schema: [
+          { type: "grid", name: "", schema: [num("columns", 1, 8), num("button_height", 40, 300)] },
+          { type: "grid", name: "", schema: [num("icon_size", 16, 120), num("radius", 0, 40)] },
+        ] },
       ];
     }
 
     _itemSchema(it) {
-      if (it.type === "spacer") return [{ name: "title", selector: { text: {} } }];
-      if (it.type === "placeholder") return [{ name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } }];
-      return [
+      if (it.type === "spacer") return [
         { type: "grid", name: "", schema: [
-          { name: "name", selector: { text: {} } },
+          { name: "title", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
         ] },
-        { name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } },
-        { name: "navigation_path", selector: { navigation: {} } },
-        { name: "entity", selector: { entity: {} } },
-        { name: "value_entity", selector: { entity: {} } },
-        ...actionSchema(this._l),
+        { name: "spacer_style", selector: { select: { mode: "dropdown", options: this._l.spacer_styles.map(([value, label]) => ({ value, label })) } } },
       ];
+      if (it.type === "placeholder") return [{ name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } }];
+      return buttonSchema(it, this._hass, this._l, Math.max(1, Math.min(8, Number(this._config.columns) || 2)));
     }
 
     _form(schema, data, onChange) {
@@ -918,7 +1228,7 @@
         el.hass = this._hass;
         el.stateObj = st;
       } else {
-        pv.innerHTML = `<ha-icon icon="${esc(own || "mdi:gesture-tap-button")}"></ha-icon>`;
+        pv.innerHTML = `<ha-icon icon="${esc(iconStyled(own, this._config) || "mdi:gesture-tap-button")}"></ha-icon>`;
       }
     }
 
@@ -935,7 +1245,7 @@
       if (this._built && this._sig === items.map((i) => i.type || "button").join(",")) {
         nightSync(this);
         this._main.data = this._config;
-        this._forms.forEach((f, i) => { f.data = items[i]; });
+        this._forms.forEach((f, i) => { f.data = withShow(items[i]); });
         return;
       }
       this._built = true;
@@ -992,9 +1302,13 @@
           this.shadowRoot.querySelectorAll(".it").forEach((el, j) => el.classList.toggle("open", j === this._open));
         });
         box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this._move(i, b.dataset.a)));
-        const f = this._form(this._itemSchema(it), it, (v0) => {
+        const f = this._form(this._itemSchema(it), withShow(it), (v1) => {
+          const v0 = fromShow(v1);
           const v = withValue(this._hass, this._config.items[i]?.entity, v0);
-          if (v !== v0) queueMicrotask(() => { f.data = v; });
+          if (v !== v0) queueMicrotask(() => { f.data = withShow(v); });
+          // Felder passend zum Messwert und zu den Schaltern neu aufbauen
+          const sch = this._itemSchema({ ...v, type: it.type || "button" });
+          if (JSON.stringify(sch) !== JSON.stringify(f.schema)) queueMicrotask(() => { f.schema = sch; });
           const next = this._config.items.map((x, j) => (j === i ? { ...v, type: it.type || "button" } : x));
           if (!NOT_BTN.includes(it.type)) this._pv(box, v);
           box.querySelector(".sp").textContent = this._label({ ...v, type: it.type });
@@ -1064,8 +1378,8 @@
     setConfig(config) {
       if (!config) throw new Error("Invalid configuration");
       super.setConfig({
-        ...DEFAULTS, ...config, columns: 1,
-        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", value_entity: config.value_entity || "", state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
+        ...DEFAULTS, ...config, columns: 1, _single: true,
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", value_entity: config.value_entity || "", hide_name: config.hide_name, big_icon: config.big_icon, gauge: config.gauge, gauge_min: config.gauge_min, gauge_max: config.gauge_max, gauge_mode: config.gauge_mode, frost_below: config.frost_below, mold_above: config.mold_above, frost_hide: config.frost_hide, mold_hide: config.mold_hide, warn_blink: config.warn_blink, gauge_night: config.gauge_night, state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
       });
     }
 
@@ -1095,28 +1409,24 @@
 
     _schema() {
       const l = this._l;
-      return [
-        { type: "grid", name: "", schema: [
-          { name: "name", selector: { text: {} } },
-          { name: "icon", selector: { icon: {} } },
-        ] },
-        { name: "navigation_path", selector: { navigation: {} } },
-        { name: "entity", selector: { entity: {} } },
-        { name: "value_entity", selector: { entity: {} } },
-        ...actionSchema(l),
-      ];
+      return buttonSchema(this._config, this._hass, l, 0);
     }
 
     _lookSchema() {
       const l = this._l;
+      const sel = (name, list) => ({ name, selector: { select: { mode: "dropdown", options: list.map(([value, label]) => ({ value, label })) } } });
+      const num = (name, min, max) => ({ name, selector: { number: { min, max, step: 1, mode: "box" } } });
       return [
-        { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
-        { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
-        { type: "grid", name: "", schema: [
-          { name: "button_height", selector: { number: { min: 40, max: 300, step: 1, mode: "box" } } },
-          { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
+        { type: "expandable", name: "sec_card_style", flatten: true, expanded: true, schema: [
+          sel("look", l.looks), sel("icon_style", l.icon_styles), sel("card_style", l.styles),
         ] },
-        { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
+        { type: "expandable", name: "sec_card_type", flatten: true, expanded: true, schema: [
+          sel("value_position", l.value_positions), sel("align", l.aligns),
+        ] },
+        { type: "expandable", name: "sec_card_size", flatten: true, expanded: false, schema: [
+          { type: "grid", name: "", schema: [num("button_height", 40, 300), num("icon_size", 16, 120)] },
+          num("radius", 0, 40),
+        ] },
       ];
     }
 
@@ -1124,7 +1434,7 @@
       const f = document.createElement("ha-form");
       f.hass = this._hass;
       f.schema = schema;
-      f.data = this._config;
+      f.data = withShow(this._config);
       f.computeLabel = (s) => this._l[s.name] ?? s.name;
       f.addEventListener("value-changed", (e) => { e.stopPropagation(); onChange(e.detail.value); });
       return f;
@@ -1134,7 +1444,9 @@
       if (!this._config || !this._hass) return;
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       if (this._built) {
-        this._main.data = this._config;
+        this._main.data = withShow(this._config);
+        const sch = this._schema();
+        if (JSON.stringify(sch) !== JSON.stringify(this._main.schema)) this._main.schema = sch;
         this._fLook.data = this._config;
         nightSync(this);
         return;
@@ -1146,7 +1458,7 @@
           .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 12px; }
           ${SECTION_CSS}
         </style><div class="secs"></div><div class="hint">${esc(l.width_hint)}</div>`;
-      const merge = (v) => this._update({ ...this._config, ...withValue(this._hass, this._config.entity, v) });
+      const merge = (v) => this._update({ ...this._config, ...withValue(this._hass, this._config.entity, fromShow(v)) });
       const secB = section(l.sec_button);
       const secL = section(l.sec_look);
       this.shadowRoot.querySelector(".secs").append(secB, secL);
