@@ -49,11 +49,26 @@
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
           "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert."
+        },
+        "sections": {
+          "notifications": {
+            "name": "Meldungen",
+            "description": "Reparaturmeldung unter Einstellungen → Reparaturen, wenn länger keine neuen Daten kommen. Sie verschwindet von selbst, sobald wieder Daten da sind.",
+            "data": { "outage_issue": "Reparaturmeldung bei Ausfall", "outage_minutes": "Wartezeit bis zur Meldung (Minuten)" },
+            "data_description": { "outage_minutes": "Erst wenn so lange keine neuen Daten kamen, erscheint die Meldung (Standard 180)." }
+          }
         }
       }
     }
   },
+  "issues": {
+    "outage_weather": { "title": "Standort-Wetter {name}: keine Daten", "description": "Seit {since} kommen für **{name}** (Ort: {place}) keine neuen Wetterdaten von Open-Meteo, länger als {minutes} Minuten.\n\nPrüfe die Internetverbindung von Home Assistant und ob open-meteo.com erreichbar ist. Die Meldung verschwindet von selbst, sobald wieder Daten kommen." },
+    "outage_waste": { "title": "Abfuhrdaten {name}: keine Daten", "description": "Seit {since} liefert **{name}** keine Abfuhrtermine, länger als {minutes} Minuten.\n\nPrüfe, ob die Quelle `{source}` existiert und Waste Collection Schedule Termine liefert (Internetverbindung, Abfallkalender des Anbieters). Die Meldung verschwindet von selbst, sobald wieder Termine kommen." }
+  },
   "entity": {
+    "binary_sensor": {
+      "connection": { "name": "Verbindung" }
+    },
     "sensor": {
       "next_pickup": { "name": "Nächste Leerung" },
       "design": { "name": "Design" }

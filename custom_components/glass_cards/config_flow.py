@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import voluptuous as vol
 
-from homeassistant import config_entries
+from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, selector
 
@@ -11,12 +11,17 @@ from .const import (
     CONF_EXCLUDE,
     CONF_HORIZON,
     CONF_KIND,
+    CONF_OUTAGE_ISSUE,
+    CONF_OUTAGE_MINUTES,
     CONF_SOURCE,
     DEFAULT_HORIZON,
+    DEFAULT_OUTAGE_ISSUE,
+    DEFAULT_OUTAGE_MINUTES,
     DOMAIN,
     KIND_CARDS,
     KIND_WASTE,
     KIND_WEATHER,
+    SECTION_NOTIFY,
 )
 
 
@@ -31,6 +36,23 @@ def _options_schema(defaults: dict) -> vol.Schema:
     )
 
 
+def _notify_section(defaults: dict) -> dict:
+    """Abschnitt „Meldungen“ (gemeinsamer Ausfall-Standard)."""
+    return {
+        vol.Required(SECTION_NOTIFY): data_entry_flow.section(
+            vol.Schema(
+                {
+                    vol.Required(CONF_OUTAGE_ISSUE, default=bool(defaults.get(CONF_OUTAGE_ISSUE, DEFAULT_OUTAGE_ISSUE))): selector.BooleanSelector(),
+                    vol.Required(CONF_OUTAGE_MINUTES, default=int(defaults.get(CONF_OUTAGE_MINUTES, DEFAULT_OUTAGE_MINUTES))): selector.NumberSelector(
+                        selector.NumberSelectorConfig(min=5, max=10080, step=5, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="min")
+                    ),
+                }
+            ),
+            {"collapsed": False},
+        )
+    }
+
+
 class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -42,7 +64,7 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry) -> bool:
-        return config_entry.data.get(CONF_KIND) == KIND_WASTE
+        return config_entry.data.get(CONF_KIND) in (KIND_WASTE, KIND_WEATHER)
 
     async def async_step_user(self, user_input=None):
         return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER])
@@ -115,12 +137,19 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class WasteOptionsFlow(config_entries.OptionsFlow):
+    """Einstellungen für Abfuhrdaten (Zeitraum, Ausblenden) bzw. Standort-Wetter; beide mit „Meldungen“."""
+
     async def async_step_init(self, user_input=None):
+        waste = self.config_entry.data.get(CONF_KIND) == KIND_WASTE
+        current = dict(self.config_entry.options)
         if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    CONF_HORIZON: int(user_input[CONF_HORIZON]),
-                    CONF_EXCLUDE: user_input.get(CONF_EXCLUDE, ""),
-                }
-            )
-        return self.async_show_form(step_id="init", data_schema=_options_schema(dict(self.config_entry.options)))
+            notify = user_input.get(SECTION_NOTIFY, {})
+            data = {**current}
+            if waste:
+                data[CONF_HORIZON] = int(user_input[CONF_HORIZON])
+                data[CONF_EXCLUDE] = user_input.get(CONF_EXCLUDE, "")
+            data[CONF_OUTAGE_ISSUE] = bool(notify.get(CONF_OUTAGE_ISSUE, DEFAULT_OUTAGE_ISSUE))
+            data[CONF_OUTAGE_MINUTES] = int(notify.get(CONF_OUTAGE_MINUTES, DEFAULT_OUTAGE_MINUTES))
+            return self.async_create_entry(data=data)
+        schema = _options_schema(current).schema if waste else {}
+        return self.async_show_form(step_id="init", data_schema=vol.Schema({**schema, **_notify_section(current)}))

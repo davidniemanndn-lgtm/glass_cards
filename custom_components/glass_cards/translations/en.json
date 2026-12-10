@@ -49,11 +49,26 @@
         "data_description": {
           "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
           "exclude": "Comma separated, e.g. \"bulk\". Pickups whose name contains one of them are ignored."
+        },
+        "sections": {
+          "notifications": {
+            "name": "Notifications",
+            "description": "Repair issue under Settings → Repairs when no new data arrives for a while. It disappears by itself as soon as data is back.",
+            "data": { "outage_issue": "Repair issue on outage", "outage_minutes": "Delay before the notice (minutes)" },
+            "data_description": { "outage_minutes": "The notice appears only after no new data arrived for this long (default 180)." }
+          }
         }
       }
     }
   },
+  "issues": {
+    "outage_weather": { "title": "Location weather {name}: no data", "description": "Since {since} no new weather data from Open-Meteo has arrived for **{name}** (place: {place}), longer than {minutes} minutes.\n\nCheck the internet connection of Home Assistant and whether open-meteo.com is reachable. The notice disappears by itself as soon as data arrives again." },
+    "outage_waste": { "title": "Waste pickup data {name}: no data", "description": "Since {since} **{name}** has delivered no pickup dates, longer than {minutes} minutes.\n\nCheck that the source `{source}` exists and Waste Collection Schedule delivers dates (internet connection, provider calendar). The notice disappears by itself as soon as dates arrive again." }
+  },
   "entity": {
+    "binary_sensor": {
+      "connection": { "name": "Connection" }
+    },
     "sensor": {
       "next_pickup": { "name": "Next pickup" },
       "design": { "name": "Design" }

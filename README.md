@@ -68,6 +68,14 @@ Add *Weather at the location of a person or device* in Glass Cards and pick a `p
 
 In Glass Window switch on **Weather at the location of the signed-in user** (`weather_follow_user: true`): every user then sees the weather where their own phone is (via the person linked to their user). Users without location weather get the configured `weather_entity`. **Double-click (double-tap)** the weather to switch between the location weather (default, location pin icon) and the configured home weather (house icon); a single click opens the details.
 
+## Outage notice
+
+Every location weather and waste pickup entry watches its own data. **On by default**, also for existing entries.
+
+- **Repair issue** under *Settings → Repairs* when no new data has arrived for longer than the delay (default **180 minutes**): no new Open-Meteo data for location weather; for waste pickup the source is missing, unavailable or has no dates. One issue per entry, naming the entry (and the place for weather), since when, and what to check. It disappears by itself as soon as data arrives again – no restart needed. Right after a start there are no false alarms: the delay runs first.
+- **Binary sensor *Connection*** (device class `connectivity`, diagnostic) per entry, for your own automations; attribute `last_data` = time of the last good data.
+- **Options** (*Configure*, section *Notifications*): `outage_issue` – Repair issue on outage (default on), `outage_minutes` – Delay before the notice (minutes).
+
 ### Data source: Waste Collection Schedule
 
 The waste data comes from [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule), which must already be set up. Add a *Waste pickup source* in Glass Cards and pick its **sensor or calendar**. This creates one entity:

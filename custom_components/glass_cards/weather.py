@@ -154,11 +154,15 @@ class LocationWeather(WeatherEntity):
                 self._data = await resp.json()
             self._pos = pos
             self._attr_available = True
+            if outage := self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id):
+                outage.mark_ok()
         except Exception as err:  # noqa: BLE001 – Netzwerkfehler dürfen die Entität nicht kaputtmachen
             _LOGGER.warning("Open-Meteo: Wetter für %s konnte nicht geladen werden: %s", self._source, err)
             if not self._data:
                 self._attr_available = False
         await self._async_place(pos)
+        if outage := self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id):
+            outage.place = self._location_name()
         self.async_write_ha_state()
         await self.async_update_listeners(("daily", "hourly"))
 
