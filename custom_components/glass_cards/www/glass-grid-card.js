@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.42";
+  const VERSION = "2026.12.43";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -686,14 +686,22 @@
       const preview = isPreviewEl(this);
       const items = c.items.filter((i) => preview || visible(i, this._hass));
       // Buttons in der Reihe direkt vor einem Trenner markieren (keine Doppellinie)
+      // Breite eines Buttons in Spalten (1 … Spaltenzahl)
+      const spanOf = (it) => Math.max(1, Math.min(cols, Math.round(Number(it.span) || 1)));
       const noBottom = new Set();
-      let run = [];
+      let row = [];
+      let pos = 0;
       items.forEach((it) => {
         if (it.type === "spacer") {
-          const n = run.length % cols || cols;
-          run.slice(-n).forEach((b) => noBottom.add(b));
-          run = [];
-        } else run.push(it);
+          row.forEach((b) => noBottom.add(b));
+          row = [];
+          pos = 0;
+          return;
+        }
+        const s = spanOf(it);
+        if (pos + s > cols) { row = []; pos = 0; }
+        row.push(it);
+        pos += s;
       });
       const body = items.map((it) => {
         const idx = c.items.indexOf(it);
@@ -701,7 +709,8 @@
           return `<div class="spacer${it.title ? " titled" : ""}">${esc(it.title || "")}</div>`;
         }
         const col = colorFor(it, c, this._hass);
-        const style = `height:${h}px;--pb-icon:${Math.max(16, Number(c.icon_size) || 56)}px;${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
+        const span = spanOf(it);
+        const style = `height:${h}px;${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${Math.max(16, Number(c.icon_size) || 56)}px;${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
         const hid = !visible(it, this._hass);
         const ro = viewOnlyBy(it, this._hass);
         return `<div class="btn${noBottom.has(it) ? " nb" : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${it.name || ""} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : it.name || "")}">
@@ -795,7 +804,7 @@
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
       night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
-      entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)", value_entity: "Messwert oben rechts (optional, z. B. Leistung in W oder Strom in A)",
+      entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)", span: "Breite (Spalten)", value_entity: "Messwert oben rechts (optional, z. B. Leistung in W oder Strom in A)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
       spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
@@ -805,7 +814,7 @@
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
       night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
-      entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)", value_entity: "Value top right (optional, e.g. power in W or current in A)",
+      entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)", span: "Width (columns)", value_entity: "Value top right (optional, e.g. power in W or current in A)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
       spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
@@ -856,6 +865,7 @@
           { name: "name", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
         ] },
+        { name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } },
         { name: "navigation_path", selector: { navigation: {} } },
         { name: "entity", selector: { entity: {} } },
         { name: "value_entity", selector: { entity: {} } },
