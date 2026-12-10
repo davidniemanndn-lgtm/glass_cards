@@ -39,14 +39,15 @@ Copy `custom_components/glass_cards` to `/config/custom_components/`, restart, t
 
 ---
 
-## Styles: Glass and Soft
+## Styles: Glass, Soft and Halo
 
-Every card has a **Style** option (`look`): **Glass** (default – translucent with a light-catching rim) or **Soft** (raised, neumorphic look: separate raised buttons, grooves as dividers). Both styles share the same code, so every feature is always available in both. Light/dark mode is set separately (`card_style`).
+Every card has a **Style** option (`look`): **Glass** (default – translucent with a light-catching rim), **Soft** (raised, neumorphic look: separate raised buttons, grooves as dividers) or **Halo** (raised tiles, the icon sits in a glowing ring). All styles share the same code, so every feature is always available in all of them. Light/dark mode is set separately (`card_style`). **Icon style** (`icon_style`): `standard` (filled) or `modern` (slim outline variants, display only). Icons are light blue by default.
 
 <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/styles-glass-soft.png" alt="Glass (left) and Soft (right)" width="760">
 
 ```yaml
-look: soft      # glass | soft
+look: halo          # glass | soft | halo
+icon_style: modern  # standard | modern
 ```
 
 ---
@@ -215,6 +216,32 @@ A button with an `entity` but without `navigation_path` opens the entity's more-
 The first matching row wins; `*` at the end matches every state starting like that. Without own rows an `alarm_control_panel` uses exactly the rules above (plus `arming` in yellow).
 
 ---
+
+## Button types, rings and warnings (Glass Grid and Glass Button)
+
+Both cards offer the same options; the editor groups them into **Appearance**, **Function** and **Value and ring** and only shows what fits the chosen value.
+
+**Button type** (`value_position`):
+
+| Value | Name | Layout |
+|---|---|---|
+| `top` | Tile | icon on top, value top right |
+| `ring` | Badge | value as a glass badge on the icon |
+| `bottom` | Tile with subtitle | value below the name |
+| `big` | Display | large value next to the icon |
+| `side` | Row | name and value next to the icon |
+
+**Alignment** (`align`): `center`, `left` or `right`.
+
+Per button:
+
+- `value_entity` – a measured value (temperature, humidity, power …). Picking a switch suggests the power sensor of the same device.
+- `show_name` / `big_icon` (`hide_name: true` hides the name); without an own icon or name the entity's icon and name are used.
+- **Function**: `tap_action` / `hold_action` – `navigate` (dashboard or link, `navigation_path`), `toggle` (switch the entity), `more-info` or `none`.
+- **Ring as gauge** (`gauge: true`): the ring fills up to the value. `gauge_mode`: `auto` (default – temperature, humidity or energy scale chosen from the value), `single`, `scale` (felt temperature: blue … dark red, below zero counter-clockwise towards white), `humidity` (dry – ideal – humid), `power` (green … dark red). Range: `gauge_min` / `gauge_max` (automatic: °C −20…40, % 0…100, W 0…1000). `gauge_night: true` uses the night color at night.
+- **Frost warning** (temperature, `frost_below`, e.g. 4) and **mold warning** (humidity, `mold_above`, e.g. 70): the ring turns ice blue or violet up to the value and gently shimmers. With `warn_blink: true` the warning icon blinks in the center for 3 s whenever the card comes into view. Switch off per warning with `frost_hide` / `mold_hide`.
+
+Glass Grid additionally has `span` (width in columns), placeholders and spacers; a spacer can be a **category** with text and icon (`spacer_style: left`).
 
 ## Glass Button
 
