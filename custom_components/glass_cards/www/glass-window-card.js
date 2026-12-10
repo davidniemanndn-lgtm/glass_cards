@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.36";
+  const VERSION = "2026.12.37";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -646,7 +646,8 @@
     .sec { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 12px 0; box-sizing: border-box; }
     .sec.weather { --tc: var(--wp-weather-text, var(--pz-text)); --mc: var(--wp-weather-muted, var(--pz-muted)); --ic: var(--wp-weather-icon, var(--c)); }
     .wbox { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
-    .wbox[data-more] { cursor: pointer; }
+    .wbox[data-more] { cursor: pointer; user-select: none; -webkit-user-select: none; }
+    .sub ha-icon.src { --mdc-icon-size: 13px; margin-right: 3px; vertical-align: -1px; }
     /* Uhr links neben dem Wetter, Sekunden klein hochgestellt; Farbe per --wp-clock-text / --wp-clock-muted */
     .clock {
       flex: 0 0 auto; display: flex; align-items: flex-start; gap: 3px; line-height: 1;
@@ -747,7 +748,7 @@
       const c = this._config || {};
       const w = hass.states[weatherIdFor(c, hass)];
       const s = hass.states[c.entity];
-      const key = [w?.last_updated, s?.last_updated, centralDesign(hass)?.last_updated, hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
+      const key = [w?.last_updated, hass.states[c.weather_entity]?.last_updated, s?.last_updated, centralDesign(hass)?.last_updated, hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
     }
 
@@ -795,7 +796,10 @@
       if (c.show_weather === false) return `<div class="sec weather clock-only">${clock}</div>`;
       const wrap = (inner, color, more) =>
         `<div class="sec weather${clock ? " has-clock" : ""}" style="--c:${color}">${clock}${clock ? '<div class="vsep"></div>' : ""}<div class="wbox"${more ? ` data-more="${esc(more)}"` : ""}>${inner}</div></div>`;
-      const wid = weatherIdFor(c, this._hass);
+      // GPS-Wetter (Standard) oder per Doppelklick das Heimatwetter (eingestellte Wetter-Entität)
+      const gpsId = weatherIdFor(c, this._hass);
+      const hasGps = gpsId && gpsId !== c.weather_entity;
+      const wid = hasGps && this._useHome && c.weather_entity ? c.weather_entity : gpsId;
       const st = this._hass.states[wid];
       if (!st) {
         return wrap(`<div class="main"><div class="ic"><ha-icon icon="mdi:weather-cloudy-alert"></ha-icon></div>
@@ -813,7 +817,7 @@
       const hum = a.humidity !== undefined && a.humidity !== null ? `${Math.round(a.humidity)} %` : "";
       return wrap(`
           <div class="main">${iconHtml}
-            <div class="txt"><div class="big">${esc(cond)}</div>${name ? `<div class="sub">${esc(name)}</div>` : ""}</div></div>
+            <div class="txt"><div class="big">${esc(cond)}</div>${name ? `<div class="sub">${hasGps ? `<ha-icon class="src" icon="${wid === gpsId ? "mdi:crosshairs-gps" : "mdi:home"}"></ha-icon>` : ""}${esc(name)}</div>` : ""}</div></div>
           <div class="side"><div class="big">${esc(temp)}</div>${hum ? `<div class="sub"><ha-icon icon="mdi:water-percent"></ha-icon>${esc(hum)}</div>` : ""}</div>`,
         color, wid);
     }
@@ -902,10 +906,25 @@
       if (clk) night += `--wp-clock-text:${clk};--wp-clock-muted:color-mix(in srgb, ${clk} 70%, #000);`;
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
       if (c.look !== "soft") glassLight(this.shadowRoot.querySelector("ha-card"));
-      this.shadowRoot.querySelectorAll("[data-more]").forEach((el) =>
-        el.addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", {
-          detail: { entityId: el.dataset.more }, bubbles: true, composed: true,
-        }))));
+      // Einfach-Klick: Details; Doppelklick/Doppeltippen: zwischen GPS- und Heimatwetter wechseln
+      this.shadowRoot.querySelectorAll("[data-more]").forEach((el) => {
+        el.addEventListener("click", () => {
+          if (this._clickTimer) {
+            clearTimeout(this._clickTimer);
+            this._clickTimer = null;
+            const gpsId = weatherIdFor(c, this._hass);
+            if (gpsId && gpsId !== c.weather_entity && c.weather_entity) {
+              this._useHome = !this._useHome;
+              this._render();
+            }
+            return;
+          }
+          this._clickTimer = setTimeout(() => {
+            this._clickTimer = null;
+            this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: el.dataset.more }, bubbles: true, composed: true }));
+          }, 280);
+        });
+      });
       this._tick();
     }
   }
