@@ -47,7 +47,9 @@
   const ringSchema = (it, hass, l) => {
     const kind = kindOf(hass, it);
     if (!kind) return [];
-    const out = [{ name: "gauge", selector: { boolean: {} } }];
+    const out = [];
+    if (kind === "hum") out.push({ name: "room_type", selector: { select: { mode: "dropdown", options: l.room_types.map(([value, label]) => ({ value, label })) } } });
+    out.push({ name: "gauge", selector: { boolean: {} } });
     if (it?.gauge) {
       const allowed = { temp: ["scale"], hum: ["humidity"], power: ["power"], number: ["power", "humidity", "scale"] }[kind] || [];
       const modes = l.gauge_modes.filter(([v]) => v === "auto" || v === "single" || allowed.includes(v));
@@ -99,7 +101,28 @@
     return stops[stops.length - 1][1];
   };
   /** Farbe für einen Wert nach Skala; Temperatur unter null kalt (blau → weiß). */
-  const valueColor = (mode, v, lo, hi) => {
+  // Raumtypen für Luftfeuchte: trocken bis, ideal von/bis, Schimmel-Warnung ab (null = keine)
+  const ROOMS = {
+    living: { dry: 35, lo: 40, hi: 60, mold: 70 },
+    bath: { dry: 35, lo: 40, hi: 65, mold: 75 },
+    cellar: { dry: 40, lo: 45, hi: 65, mold: 70 },
+    garage_heated: { dry: 35, lo: 40, hi: 65, mold: 75 },
+    garage: { dry: 40, lo: 50, hi: 80, mold: 85 },
+    outdoor: { dry: 30, lo: 40, hi: 90, mold: null },
+  };
+  const roomOf = (it) => ROOMS[it?.room_type] || null;
+  /** Farbstufen der Luftfeuchte-Skala (Anteil 0…1) passend zum Raumtyp */
+  const humStops = (it) => {
+    const r = roomOf(it);
+    if (!r) return SCALES.humidity;
+    const f = (x) => Math.max(0, Math.min(1, x / 100));
+    const m = r.mold ?? 100;
+    const pts = [[0, "#f97316"], [f(r.dry), "#fbbf24"], [f(r.lo), "#4ade80"], [f(r.hi), "#4ade80"], [f((r.hi + m) / 2), "#22d3ee"], [f(m), "#3b82f6"], [f(Math.min(100, m + 8)), "#6d28d9"], [1, "#4c1d95"]];
+    return pts.filter((p, i) => i === 0 || p[0] > pts[i - 1][0] || i === pts.length - 1);
+  };
+  const humGradient = (it) => `conic-gradient(from 180deg, ${humStops(it).map(([f, c]) => `${c} ${(f * 100).toFixed(1)}%`).join(", ")})`;
+  const valueColor = (mode, v, lo, hi, it) => {
+    if (mode === "humidity" && it) return scaleColor(humStops(it), (v - lo) / (hi - lo || 1));
     if (mode === "scalerel") return scaleColor(SCALES.scale, (v - lo) / (hi - lo || 1));
     if (mode === "scale" && lo < 0 && v < 0) return scaleColor(SCALES.cold, v / lo);
     if (mode === "scale" && lo < 0) return scaleColor(SCALES.scale, v / hi);
@@ -851,7 +874,7 @@
     ha-card.card .btn.gauge.gscale.ghum ha-icon, ha-card.card .btn.gauge.gscale.ghum ha-state-icon {
       background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
         conic-gradient(from 180deg, transparent var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, #1c1c1e) 0),
-        conic-gradient(from 180deg, #f97316, #fbbf24 28%, #a3e635 36%, #4ade80 42%, #4ade80 58%, #22d3ee 64%, #3b82f6 72%, #6d28d9 86%, #4c1d95);
+        var(--ghs, conic-gradient(from 180deg, #f97316, #fbbf24 28%, #a3e635 36%, #4ade80 42%, #4ade80 58%, #22d3ee 64%, #3b82f6 72%, #6d28d9 86%, #4c1d95));
     }
     /* Minus: Bogen läuft vom Nullpunkt gegen den Uhrzeigersinn, Farbskala von Blau (knapp unter null) bis Weiß (sehr kalt) */
     ha-card.card .btn.gauge.gneg ha-icon, ha-card.card .btn.gauge.gneg ha-state-icon {
@@ -998,7 +1021,8 @@
       if (!Number.isFinite(v)) return "";
       const set = (x) => x !== undefined && x !== null && x !== "";
       if (!it.frost_hide && set(it.frost_below) && v <= Number(it.frost_below)) return "frost";
-      if (!it.mold_hide && set(it.mold_above) && v >= Number(it.mold_above)) return "mold";
+      const moldAt = set(it.mold_above) ? Number(it.mold_above) : roomOf(it)?.mold ?? null;
+      if (!it.mold_hide && moldAt !== null && v >= moldAt) return "mold";
       return "";
     }
 
@@ -1038,9 +1062,9 @@
         // relativ: Farbskala auf den gezeigten Bereich strecken (Temperatur ohne Kältezweig)
         const [lo, hi] = relative ? [mn, mx] : rangeOf(it, st);
         const md = relative && mode === "scale" ? "scalerel" : mode;
-        const stops = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => `<stop offset="${k}" stop-color="${valueColor(md, mx - (mx - mn) * k, lo, hi)}"/>`).join("");
+        const stops = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => `<stop offset="${k}" stop-color="${valueColor(md, mx - (mx - mn) * k, lo, hi, it)}"/>`).join("");
         stroke = `url(#${gid}s)`;
-        fillStops = [0, 0.5, 1].map((k) => `<stop offset="${k}" stop-color="${valueColor(md, mx - (mx - mn) * k, lo, hi)}" stop-opacity="${0.32 - k * 0.3}"/>`).join("");
+        fillStops = [0, 0.5, 1].map((k) => `<stop offset="${k}" stop-color="${valueColor(md, mx - (mx - mn) * k, lo, hi, it)}" stop-opacity="${0.32 - k * 0.3}"/>`).join("");
         return `<svg class="gr" viewBox="0 0 100 30" preserveAspectRatio="none"><defs><linearGradient id="${gid}s" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="29">${stops}</linearGradient><linearGradient id="${gid}f" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="30">${fillStops}</linearGradient></defs><path d="${area}" fill="url(#${gid}f)"/><path d="${line}" fill="none" stroke="${stroke}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
       }
       return `<svg class="gr" viewBox="0 0 100 30" preserveAspectRatio="none"><defs><linearGradient id="${gid}f" x1="0" y1="0" x2="0" y2="1">${fillStops}</linearGradient></defs><path d="${area}" fill="url(#${gid}f)"/><path d="${line}" fill="none" style="stroke:${stroke}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
@@ -1191,7 +1215,7 @@
           : Math.max(16, Number(c.icon_size) || 56);
         const iconPxG = it.graph && it.value_entity && c.value_position !== "ring" ? Math.round(iconPx * 0.72) : iconPx;
         const gpv = this._gauge(it);
-        const style = `height:${h}px;${gpv !== null ? `--gp:${Math.abs(gpv)}%;--gq:${100 - Math.abs(gpv)}%;` : ""}${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${it.big_icon ? `min(${iconPxG}px, ${halo ? 82 : 86}cqw)` : `${iconPxG}px`};${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
+        const style = `height:${h}px;${roomOf(it) && (!it.gauge_mode || it.gauge_mode === "auto" ? autoMode(kindOf(this._hass, it)) : it.gauge_mode) === "humidity" ? `--ghs:${humGradient(it)};` : ""}${gpv !== null ? `--gp:${Math.abs(gpv)}%;--gq:${100 - Math.abs(gpv)}%;` : ""}${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${it.big_icon ? `min(${iconPxG}px, ${halo ? 82 : 86}cqw)` : `${iconPxG}px`};${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
         // ohne eigenen Namen: Name der Entität
         const nm = it.name || (it.entity ? this._hass?.states?.[it.entity]?.attributes?.friendly_name : "") || "";
         const nmShown = it.hide_name ? "" : nm;
@@ -1342,7 +1366,7 @@
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
       night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Beim Tippen", hold_action: "Beim Gedrückthalten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren zu Dashboard oder Link"], ["toggle", "Entität schalten (an/aus)"], ["more-info", "Details der Entität öffnen"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel: Dashboard oder Link",
-      entity: "Entität (wird geschaltet bzw. bestimmt Symbol, Name und Farbe)", span: "Breite (Spalten)", value_entity: "Messwert (optional, z. B. Temperatur, Luftfeuchte, Leistung)", sec_btn_look: "2. Aussehen", sec_btn_fn: "1. Funktion", sec_btn_value: "3. Messwert", show_value: "Wert anzeigen (aus: nur Ring und Graph)", spin: "Symbol dreht sich, wenn eingeschaltet (bei Lüftern automatisch)", sec_btn_ring: "4. Ring", sec_btn_graph: "5. Verlauf (Graph)", sec_btn_warn: "6. Warnungen",
+      entity: "Entität (wird geschaltet bzw. bestimmt Symbol, Name und Farbe)", span: "Breite (Spalten)", value_entity: "Messwert (optional, z. B. Temperatur, Luftfeuchte, Leistung)", sec_btn_look: "2. Aussehen", sec_btn_fn: "1. Funktion", sec_btn_value: "3. Messwert", show_value: "Wert anzeigen (aus: nur Ring und Graph)", spin: "Symbol dreht sich, wenn eingeschaltet (bei Lüftern automatisch)", room_type: "Raumtyp (Idealwerte für die Luftfeuchte)", room_types: [["living", "Wohnraum, beheizt (ideal 40–60 %, Schimmel ab 70 %)"], ["bath", "Bad / Feuchtraum (40–65 %, ab 75 %)"], ["cellar", "Keller (45–65 %, ab 70 %)"], ["garage_heated", "Garage, beheizt (40–65 %, ab 75 %)"], ["garage", "Garage, unbeheizt (50–80 %, ab 85 %)"], ["outdoor", "Außenbereich (40–90 %, keine Schimmel-Warnung)"]], sec_btn_ring: "4. Ring", sec_btn_graph: "5. Verlauf (Graph)", sec_btn_warn: "6. Warnungen",
       graph: "Verlauf als Graph anzeigen", graph_hours: "Zeitraum", graph_color: "Farbe des Graphen",
       graph_ranges: [["1", "1 Stunde"], ["6", "6 Stunden"], ["12", "12 Stunden"], ["24", "1 Tag"], ["48", "2 Tage"], ["168", "1 Woche"], ["720", "1 Monat"]],
       graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von (leer = automatisch)", gauge_max: "Füllstand bis (leer = automatisch)", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (z. B. 4 °C)", mold_above: "Schimmel-Warnung ab (z. B. 70 %)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
@@ -1355,7 +1379,7 @@
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
       night_title: "Night color (after sunset)", tap_action: "On tap", hold_action: "On hold", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Go to dashboard or link"], ["toggle", "Switch the entity (on/off)"], ["more-info", "Open entity details"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target: dashboard or link",
-      entity: "Entity (switched, and sets icon, name and color)", span: "Width (columns)", value_entity: "Value (optional, e.g. temperature, humidity, power)", sec_btn_look: "2. Appearance", sec_btn_fn: "1. Function", sec_btn_value: "3. Value", show_value: "Show value (off: ring and graph only)", spin: "Icon spins while on (automatic for fans)", sec_btn_ring: "4. Ring", sec_btn_graph: "5. History (graph)", sec_btn_warn: "6. Warnings",
+      entity: "Entity (switched, and sets icon, name and color)", span: "Width (columns)", value_entity: "Value (optional, e.g. temperature, humidity, power)", sec_btn_look: "2. Appearance", sec_btn_fn: "1. Function", sec_btn_value: "3. Value", show_value: "Show value (off: ring and graph only)", spin: "Icon spins while on (automatic for fans)", room_type: "Room type (ideal values for humidity)", room_types: [["living", "Living space, heated (ideal 40–60 %, mold from 70 %)"], ["bath", "Bathroom / wet room (40–65 %, from 75 %)"], ["cellar", "Cellar (45–65 %, from 70 %)"], ["garage_heated", "Garage, heated (40–65 %, from 75 %)"], ["garage", "Garage, unheated (50–80 %, from 85 %)"], ["outdoor", "Outdoor (40–90 %, no mold warning)"]], sec_btn_ring: "4. Ring", sec_btn_graph: "5. History (graph)", sec_btn_warn: "6. Warnings",
       graph: "Show history as a graph", graph_hours: "Period", graph_color: "Graph color",
       graph_ranges: [["1", "1 hour"], ["6", "6 hours"], ["12", "12 hours"], ["24", "1 day"], ["48", "2 days"], ["168", "1 week"], ["720", "1 month"]],
       graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from (empty = automatic)", gauge_max: "Gauge to (empty = automatic)", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
@@ -1634,7 +1658,7 @@
       if (!config) throw new Error("Invalid configuration");
       super.setConfig({
         ...DEFAULTS, ...config, columns: 1, _single: true,
-        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", value_entity: config.value_entity || "", hide_name: config.hide_name, big_icon: config.big_icon, gauge: config.gauge, gauge_min: config.gauge_min, gauge_max: config.gauge_max, gauge_mode: config.gauge_mode, frost_below: config.frost_below, mold_above: config.mold_above, frost_hide: config.frost_hide, mold_hide: config.mold_hide, warn_blink: config.warn_blink, hide_value: config.hide_value, spin: config.spin, graph: config.graph, graph_hours: config.graph_hours, graph_color: config.graph_color, gauge_night: config.gauge_night, state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", value_entity: config.value_entity || "", hide_name: config.hide_name, big_icon: config.big_icon, gauge: config.gauge, gauge_min: config.gauge_min, gauge_max: config.gauge_max, gauge_mode: config.gauge_mode, frost_below: config.frost_below, mold_above: config.mold_above, frost_hide: config.frost_hide, mold_hide: config.mold_hide, warn_blink: config.warn_blink, room_type: config.room_type, hide_value: config.hide_value, spin: config.spin, graph: config.graph, graph_hours: config.graph_hours, graph_color: config.graph_color, gauge_night: config.gauge_night, state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
       });
     }
 
