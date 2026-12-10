@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.41";
+  const VERSION = "2026.12.42";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -254,6 +254,23 @@
     if (!p) return false;
     return p.split(",").map((x) => x.trim()).filter(Boolean).some((x) => (x.endsWith("*") ? String(state).startsWith(x.slice(0, -1)) : x === state));
   };
+  /** Passender Messwert am selben Gerät wie die Entität: Leistung (W) vor Strom (A) vor Energie. */
+  const suggestValue = (hass, entityId) => {
+    const dev = hass?.entities?.[entityId]?.device_id;
+    if (!dev) return "";
+    const rank = (s) => { const dc = s.attributes.device_class; const u = s.attributes.unit_of_measurement;
+      return dc === "power" || /^k?W$/.test(u || "") ? 3 : dc === "current" || u === "A" ? 2 : dc === "energy" ? 1 : 0; };
+    const best = Object.values(hass.entities)
+      .filter((e) => e.device_id === dev && e.entity_id.startsWith("sensor.") && !e.hidden && hass.states[e.entity_id])
+      .map((e) => [e.entity_id, rank(hass.states[e.entity_id])])
+      .filter(([, r]) => r > 0)
+      .sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0] : "";
+  };
+  /** Neue Entität gewählt und noch kein Messwert: passenden vom selben Gerät eintragen. */
+  const withValue = (hass, prevEntity, v) => (v.entity && v.entity !== prevEntity && !v.value_entity
+    ? { ...v, value_entity: suggestValue(hass, v.entity) || undefined } : v);
+
   const rulesFor = (it) => (Array.isArray(it.state_colors) ? it.state_colors
     : domainOf(it.entity) === "alarm_control_panel" ? DEFAULT_ALARM_RULES
     : ON_DOMAINS.includes(domainOf(it.entity)) ? DEFAULT_ON_RULES : []);
@@ -580,6 +597,7 @@
     .grid { display: grid; gap: 0; margin: 0 -1px -1px 0; }
     .btn {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      position: relative;
       box-sizing: border-box; padding: 8px; min-width: 0; cursor: pointer;
       box-shadow: inset -1px -1px 0 var(--pz-line);
       -webkit-tap-highlight-color: transparent; transition: background .15s;
@@ -587,6 +605,12 @@
     @media (hover: hover) { .btn:hover { background: rgba(255, 255, 255, 0.05); box-shadow: inset -1px -1px 0 var(--pz-line), inset 0 0 0 1px rgba(255, 255, 255, 0.09); } }
     .btn:active { background: rgba(0, 0, 0, 0.18); }
     .btn ha-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-text)); }
+    /* Messwert oben rechts (z. B. Leistung), dezent als Glas-Pille */
+    .btn .val { position: absolute; top: 7px; right: 8px; max-width: calc(100% - 16px); box-sizing: border-box;
+      padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 16px;
+      font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      color: var(--bt, var(--pz-text)); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); }
+    ha-card.card.light .btn .val { background: rgba(15, 23, 42, 0.06); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10); }
     .btn .nm { font-size: 16px; font-weight: 500; color: var(--bt, var(--pz-text)); text-align: center;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     /* horizontaler Trenner über die ganze Breite */
@@ -630,10 +654,19 @@
       this._render();
     }
 
+    /** Kleiner Messwert oben rechts (Zustand mit Einheit, z. B. „25 W“). */
+    _value(it) {
+      const st = it.value_entity ? this._hass?.states?.[it.value_entity] : null;
+      if (!st) return "";
+      const txt = this._hass.formatEntityState ? this._hass.formatEntityState(st)
+        : `${st.state}${st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : ""}`;
+      return `<div class="val">${esc(txt)}</div>`;
+    }
+
     set hass(hass) {
       this._hass = hass;
       applyCentral(this, this._config, hass);
-      const ents = this._config.items.map((i) => i.entity).filter(Boolean);
+      const ents = this._config.items.flatMap((i) => [i.entity, i.value_entity]).filter(Boolean);
       const key = [hass.states["sun.sun"]?.state, centralDesign(hass)?.last_updated, hass.themes?.darkMode, hass.user?.id, ...ents.map((e) => hass.states[e]?.state)].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
     }
@@ -672,6 +705,7 @@
         const hid = !visible(it, this._hass);
         const ro = viewOnlyBy(it, this._hass);
         return `<div class="btn${noBottom.has(it) ? " nb" : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${it.name || ""} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : it.name || "")}">
+            ${this._value(it)}
             ${it.icon ? `<ha-icon icon="${esc(it.icon)}"></ha-icon>` : ""}
             ${it.name ? `<div class="nm">${esc(it.name)}</div>` : ""}
           </div>`;
@@ -761,7 +795,7 @@
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
       night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
-      entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
+      entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)", value_entity: "Messwert oben rechts (optional, z. B. Leistung in W oder Strom in A)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
       spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
@@ -771,7 +805,7 @@
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
       night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
-      entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
+      entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)", value_entity: "Value top right (optional, e.g. power in W or current in A)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
       spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
@@ -824,6 +858,7 @@
         ] },
         { name: "navigation_path", selector: { navigation: {} } },
         { name: "entity", selector: { entity: {} } },
+        { name: "value_entity", selector: { entity: {} } },
         ...actionSchema(this._l),
       ];
     }
@@ -906,7 +941,9 @@
           this.shadowRoot.querySelectorAll(".it").forEach((el, j) => el.classList.toggle("open", j === this._open));
         });
         box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this._move(i, b.dataset.a)));
-        const f = this._form(this._itemSchema(it), it, (v) => {
+        const f = this._form(this._itemSchema(it), it, (v0) => {
+          const v = withValue(this._hass, this._config.items[i]?.entity, v0);
+          if (v !== v0) queueMicrotask(() => { f.data = v; });
           const next = this._config.items.map((x, j) => (j === i ? { ...v, type: it.type || "button" } : x));
           const pv = box.querySelector(".pv");
           if (it.type !== "spacer") pv.setAttribute("icon", v.icon || "mdi:gesture-tap-button");
@@ -974,7 +1011,7 @@
       if (!config) throw new Error("Invalid configuration");
       super.setConfig({
         ...DEFAULTS, ...config, columns: 1,
-        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", value_entity: config.value_entity || "", state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
       });
     }
 
@@ -1011,6 +1048,7 @@
         ] },
         { name: "navigation_path", selector: { navigation: {} } },
         { name: "entity", selector: { entity: {} } },
+        { name: "value_entity", selector: { entity: {} } },
         ...actionSchema(l),
       ];
     }
@@ -1054,7 +1092,7 @@
           .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 12px; }
           ${SECTION_CSS}
         </style><div class="secs"></div><div class="hint">${esc(l.width_hint)}</div>`;
-      const merge = (v) => this._update({ ...this._config, ...v });
+      const merge = (v) => this._update({ ...this._config, ...withValue(this._hass, this._config.entity, v) });
       const secB = section(l.sec_button);
       const secL = section(l.sec_look);
       this.shadowRoot.querySelector(".secs").append(secB, secL);
