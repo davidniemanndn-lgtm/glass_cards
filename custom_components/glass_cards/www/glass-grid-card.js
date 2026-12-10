@@ -1727,7 +1727,7 @@
       const f = document.createElement("ha-form");
       f.hass = this._hass;
       f.schema = schema;
-      f.data = withShow(this._config);
+      f.data = cardShow(withShow(this._config));
       f.computeLabel = (s) => this._l[s.name] ?? s.name;
       f.computeHelper = (s) => this._l.helpers?.[s.name];
       f.addEventListener("value-changed", (e) => { e.stopPropagation(); onChange(e.detail.value); });
@@ -1738,10 +1738,10 @@
       if (!this._config || !this._hass) return;
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       if (this._built) {
-        this._main.data = withShow(this._config);
+        this._main.data = cardShow(withShow(this._config));
         const sch = this._schema();
         if (JSON.stringify(sch) !== JSON.stringify(this._main.schema)) this._main.schema = sch;
-        this._fLook.data = this._config;
+        this._fLook.data = cardShow(this._config);
         nightSync(this);
         return;
       }
