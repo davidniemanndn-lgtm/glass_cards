@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.40";
+  const VERSION = "2026.12.41";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -238,6 +238,11 @@
 
   // Symbolfarbe nach Zustand (z. B. Alarmo): erster passender Eintrag gilt; „armed_*“ passt auf alles, was so beginnt
   const ALARM_STATES = ["disarmed", "arming", "pending", "triggered", "armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "armed_*"];
+  // Schaltbare Entitäten: Rückmeldung „an“ färbt das Symbol (ohne eigene Liste)
+  const ON_DOMAINS = ["switch", "light", "input_boolean", "fan", "automation", "siren", "humidifier"];
+  const ON_STATES = ["on", "off", "unavailable"];
+  const DEFAULT_ON_RULES = [{ state: "on", color: "#fbbf24", blink: false, speed: 1 }];
+  const domainOf = (id) => String(id || "").split(".")[0];
   const DEFAULT_ALARM_RULES = [
     { state: "triggered", color: "#f87171", blink: true, speed: 0.6 },
     { state: "pending", color: "#fbbf24", blink: true, speed: 1 },
@@ -249,18 +254,22 @@
     if (!p) return false;
     return p.split(",").map((x) => x.trim()).filter(Boolean).some((x) => (x.endsWith("*") ? String(state).startsWith(x.slice(0, -1)) : x === state));
   };
-  const rulesFor = (it) => (Array.isArray(it.state_colors) ? it.state_colors : (it.entity || "").startsWith("alarm_control_panel.") ? DEFAULT_ALARM_RULES : []);
+  const rulesFor = (it) => (Array.isArray(it.state_colors) ? it.state_colors
+    : domainOf(it.entity) === "alarm_control_panel" ? DEFAULT_ALARM_RULES
+    : ON_DOMAINS.includes(domainOf(it.entity)) ? DEFAULT_ON_RULES : []);
   const stateRule = (it, hass) => {
     const st = it.entity ? hass?.states?.[it.entity] : null;
     return st ? rulesFor(it).find((r) => matchState(r.state, st.state)) || null : null;
   };
 
   /** Editor für die Zustandsliste eines Buttons. */
-  const rulesEditor = (l, it, hass, onChange) => {
+  const rulesEditor = (l, it, hass, onChange, entityOf = () => it.entity) => {
     let rules = rulesFor(it).map((r) => ({ ...r }));
     const box = document.createElement("div");
     box.className = "rules";
-    const states = new Set(ALARM_STATES);
+    // Vorschläge passend zur Entität: Alarmanlage, schaltbar (an/aus) oder der aktuelle Zustand
+    const dom = domainOf(it.entity);
+    const states = new Set(dom === "alarm_control_panel" ? ALARM_STATES : ON_DOMAINS.includes(dom) ? ON_STATES : it.entity ? [] : [...ALARM_STATES, ...ON_STATES]);
     const cur = it.entity ? hass?.states?.[it.entity]?.state : null;
     if (cur) states.add(cur);
     const listId = `gs-${Math.random().toString(36).slice(2)}`;
@@ -309,7 +318,12 @@
         list.appendChild(row);
       });
       box.querySelector(".add").addEventListener("click", () => {
-        rules.push({ state: "", color: "#f87171", blink: false, speed: 1 });
+        // Neuer Eintrag: aktueller Zustand (Rückmeldung) der Entität, sofern noch nicht in der Liste
+        const ent = entityOf();
+        const now = ent ? hass?.states?.[ent]?.state : "";
+        const used = new Set(rules.map((r) => r.state));
+        const guess = now && !used.has(now) ? now : ON_DOMAINS.includes(domainOf(ent)) ? ["on", "off"].find((s) => !used.has(s)) || "" : "";
+        rules.push({ state: guess, color: guess === "on" ? "#fbbf24" : guess === "off" ? "#9ca3af" : "#f87171", blink: false, speed: 1 });
         emit();
         draw();
       });
@@ -745,7 +759,7 @@
   const EL = {
     de: {
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). Ohne eigene Liste nutzt eine Alarmanlage: ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
+      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
@@ -755,7 +769,7 @@
     },
     en: {
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). Without an own list an alarm panel uses: triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
+      night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
@@ -910,17 +924,17 @@
           box.querySelector(".body").appendChild(rulesEditor(l, it, this._hass, (rules) => {
             const next = this._config.items.map((x, j) => (j === i ? { ...x, state_colors: rules } : x));
             this._update({ ...this._config, items: next });
-          }));
+          }, () => this._config.items[i]?.entity));
         }
         list.appendChild(box);
         return f;
       });
-      root.querySelector(".add").addEventListener("click", () => {
+      itemsBox.querySelector(".actions .add").addEventListener("click", () => {
         this._open = items.length;
         this._built = false;
         this._update({ ...this._config, items: [...items, { type: "button", name: "", icon: "mdi:gesture-tap-button", navigation_path: "" }] });
       });
-      root.querySelector(".add-sp").addEventListener("click", () => {
+      itemsBox.querySelector(".actions .add-sp").addEventListener("click", () => {
         this._built = false;
         this._update({ ...this._config, items: [...items, { type: "spacer" }] });
       });
@@ -1047,7 +1061,7 @@
       this._main = this._form(this._schema(), merge);
       secB.querySelector(".sb").append(
         this._main,
-        rulesEditor(l, this._config, this._hass, (rules) => this._update({ ...this._config, state_colors: rules })),
+        rulesEditor(l, this._config, this._hass, (rules) => this._update({ ...this._config, state_colors: rules }), () => this._config.entity),
         permEditor(this._hass, this._config, "", true, (patch) => this._update(applyPatch(this._config, patch))),
       );
       this._fLook = this._form(this._lookSchema(), merge);
