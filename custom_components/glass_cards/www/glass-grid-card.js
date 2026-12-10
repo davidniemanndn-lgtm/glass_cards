@@ -20,10 +20,11 @@
     "mdi:garage": "mdi:garage-variant", "mdi:silverware-fork-knife": "mdi:silverware-variant", "mdi:solar-power": "mdi:solar-power-variant-outline",
   };
   // Editor: Schalter „Name anzeigen“ (an = Standard) wird als hide_name gespeichert
-  const withShow = (d) => ({ ...d, show_name: !d.hide_name, show_frost: !d.frost_hide, show_mold: !d.mold_hide,
+  const withShow = (d) => ({ ...d, show_name: !d.hide_name, show_value: !d.hide_value, show_frost: !d.frost_hide, show_mold: !d.mold_hide,
     ...(["spacer", "placeholder"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single" }) });
   const fromShow = (v) => {
-    const { show_name, show_frost, show_mold, ...rest } = v;
+    const { show_name, show_value, show_frost, show_mold, ...rest } = v;
+    if (show_value !== undefined) rest.hide_value = !show_value;
     if (show_name !== undefined) rest.hide_name = !show_name;
     if (show_frost !== undefined) rest.frost_hide = !show_frost;
     if (show_mold !== undefined) rest.mold_hide = !show_mold;
@@ -509,7 +510,7 @@
       if (dom === "alarm_control_panel") fn.push({ name: "alarm_mode", selector: { select: { mode: "dropdown", options: modes } } });
     }
     if (tap === "toggle" || hold === "toggle") fn.push({ name: "confirm", selector: { boolean: {} } });
-    const out = [sec("sec_btn_fn", fn), sec("sec_btn_look", look), sec("sec_btn_value", [{ name: "value_entity", selector: { entity: {} } }], !it.value_entity)];
+    const out = [sec("sec_btn_fn", fn), sec("sec_btn_look", look), sec("sec_btn_value", [{ name: "value_entity", selector: { entity: {} } }, ...(it.value_entity ? [{ name: "show_value", selector: { boolean: {} } }] : [])], !it.value_entity)];
     const ring = ringSchema(it, hass, l), graph = graphSchema(it, hass, l), warn = warnSchema(it, hass);
     if (ring.length) out.push(sec("sec_btn_ring", ring, !!it.gauge));
     if (graph.length) out.push(sec("sec_btn_graph", graph, !!it.graph));
@@ -1044,11 +1045,13 @@
     _valText(it) {
       const st = this._hass?.states?.[it.value_entity];
       if (!st) return "";
+      if (it.hide_value) return "";
       return this._hass.formatEntityState ? this._hass.formatEntityState(st)
         : `${st.state}${st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : ""}`;
     }
 
     _value(it, below = false) {
+      if (it.hide_value) return "";
       const st = it.value_entity ? this._hass?.states?.[it.value_entity] : null;
       if (!st) return "";
       const txt = this._hass.formatEntityState ? this._hass.formatEntityState(st)
@@ -1158,7 +1161,7 @@
             <div class="in"><span class="iw">${this._icon(it)}${wk && it.warn_blink ? `<ha-icon class="wicon" icon="${wk === "frost" ? "mdi:snowflake" : "mdi:bacteria-outline"}"></ha-icon>` : ""}</span>
             ${c.value_position === "ring" ? this._value(it, "ring") : ""}
             ${c.value_position === "side"
-              ? `<div class="vb">${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${it.value_entity && this._hass?.states?.[it.value_entity] ? `<div class="sv">${esc(this._valText(it))}</div>` : ""}</div>`
+              ? `<div class="vb">${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${it.value_entity && !it.hide_value && this._hass?.states?.[it.value_entity] ? `<div class="sv">${esc(this._valText(it))}</div>` : ""}</div>`
               : c.value_position === "big"
               ? `<div class="vb">${this._value(it, "big")}${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}</div>`
               : `${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${c.value_position === "bottom" ? this._value(it, "below") : ""}`}</div>
@@ -1254,7 +1257,7 @@
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
       night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Beim Tippen", hold_action: "Beim Gedrückthalten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren zu Dashboard oder Link"], ["toggle", "Entität schalten (an/aus)"], ["more-info", "Details der Entität öffnen"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel: Dashboard oder Link",
-      entity: "Entität (wird geschaltet bzw. bestimmt Symbol, Name und Farbe)", span: "Breite (Spalten)", value_entity: "Messwert (optional, z. B. Temperatur, Luftfeuchte, Leistung)", sec_btn_look: "2. Aussehen", sec_btn_fn: "1. Funktion", sec_btn_value: "3. Messwert", sec_btn_ring: "4. Ring", sec_btn_graph: "5. Verlauf (Graph)", sec_btn_warn: "6. Warnungen",
+      entity: "Entität (wird geschaltet bzw. bestimmt Symbol, Name und Farbe)", span: "Breite (Spalten)", value_entity: "Messwert (optional, z. B. Temperatur, Luftfeuchte, Leistung)", sec_btn_look: "2. Aussehen", sec_btn_fn: "1. Funktion", sec_btn_value: "3. Messwert", show_value: "Wert anzeigen (aus: nur Ring und Graph)", sec_btn_ring: "4. Ring", sec_btn_graph: "5. Verlauf (Graph)", sec_btn_warn: "6. Warnungen",
       graph: "Verlauf als Graph anzeigen", graph_hours: "Zeitraum", graph_color: "Farbe des Graphen",
       graph_ranges: [["1", "1 Stunde"], ["6", "6 Stunden"], ["12", "12 Stunden"], ["24", "1 Tag"], ["48", "2 Tage"], ["168", "1 Woche"], ["720", "1 Monat"]],
       graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von (leer = automatisch)", gauge_max: "Füllstand bis (leer = automatisch)", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (z. B. 4 °C)", mold_above: "Schimmel-Warnung ab (z. B. 70 %)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
@@ -1267,7 +1270,7 @@
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
       night_title: "Night color (after sunset)", tap_action: "On tap", hold_action: "On hold", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Go to dashboard or link"], ["toggle", "Switch the entity (on/off)"], ["more-info", "Open entity details"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target: dashboard or link",
-      entity: "Entity (switched, and sets icon, name and color)", span: "Width (columns)", value_entity: "Value (optional, e.g. temperature, humidity, power)", sec_btn_look: "2. Appearance", sec_btn_fn: "1. Function", sec_btn_value: "3. Value", sec_btn_ring: "4. Ring", sec_btn_graph: "5. History (graph)", sec_btn_warn: "6. Warnings",
+      entity: "Entity (switched, and sets icon, name and color)", span: "Width (columns)", value_entity: "Value (optional, e.g. temperature, humidity, power)", sec_btn_look: "2. Appearance", sec_btn_fn: "1. Function", sec_btn_value: "3. Value", show_value: "Show value (off: ring and graph only)", sec_btn_ring: "4. Ring", sec_btn_graph: "5. History (graph)", sec_btn_warn: "6. Warnings",
       graph: "Show history as a graph", graph_hours: "Period", graph_color: "Graph color",
       graph_ranges: [["1", "1 hour"], ["6", "6 hours"], ["12", "12 hours"], ["24", "1 day"], ["48", "2 days"], ["168", "1 week"], ["720", "1 month"]],
       graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from (empty = automatic)", gauge_max: "Gauge to (empty = automatic)", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
@@ -1500,7 +1503,7 @@
       if (!config) throw new Error("Invalid configuration");
       super.setConfig({
         ...DEFAULTS, ...config, columns: 1, _single: true,
-        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", value_entity: config.value_entity || "", hide_name: config.hide_name, big_icon: config.big_icon, gauge: config.gauge, gauge_min: config.gauge_min, gauge_max: config.gauge_max, gauge_mode: config.gauge_mode, frost_below: config.frost_below, mold_above: config.mold_above, frost_hide: config.frost_hide, mold_hide: config.mold_hide, warn_blink: config.warn_blink, graph: config.graph, graph_hours: config.graph_hours, graph_color: config.graph_color, gauge_night: config.gauge_night, state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", value_entity: config.value_entity || "", hide_name: config.hide_name, big_icon: config.big_icon, gauge: config.gauge, gauge_min: config.gauge_min, gauge_max: config.gauge_max, gauge_mode: config.gauge_mode, frost_below: config.frost_below, mold_above: config.mold_above, frost_hide: config.frost_hide, mold_hide: config.mold_hide, warn_blink: config.warn_blink, hide_value: config.hide_value, graph: config.graph, graph_hours: config.graph_hours, graph_color: config.graph_color, gauge_night: config.gauge_night, state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, restricted_users: config.restricted_users, restricted_mode: config.restricted_mode, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
       });
     }
 
