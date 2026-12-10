@@ -159,7 +159,8 @@ items:
     navigation_path: /dashboard-tools/0
     visible_users: [<user id>]  # see "User permissions"
     visible_mode: only          # only | except
-    view_only_users: [<user id>]
+    restricted_users: [<user id>]
+    restricted_mode: view       # view only
 ```
 
 A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
@@ -219,9 +220,9 @@ Glass Grid buttons, Glass Button and the waste part of Glass Window use the same
 | | Only selected users | `visible_users` + `visible_mode: only` |
 | | Everyone except selected users | `visible_users` + `visible_mode: except` |
 | Who can operate it | Everyone who can see it (default) | – |
-| | Selected users view only | `view_only_users` |
+| | Restricted users – view only | `restricted_users` + `restricted_mode: view` |
 
-The waste part of Glass Window uses the prefix `waste_` (`waste_visible_users`, `waste_visible_mode`). *View only* keeps everything visible but blocks taps, toggles and detail dialogs. Admins always see everything in the editor preview (hidden parts are dimmed). Older keys (`users`, `waste_users`) are still read and converted when the card is saved in the editor.
+The waste part of Glass Window uses the prefix `waste_` (`waste_visible_users`, `waste_visible_mode`). *View only* (`restricted_mode: view`, the only level Glass Cards offers) keeps everything visible but blocks taps, toggles and detail dialogs. Admins always see everything in the editor preview (hidden parts are dimmed). Older keys (`users`, `waste_users`, `view_only_users`) are still read and converted when the card is saved in the editor.
 
 ---
 

@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.30";
+  const VERSION = "2026.12.31";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -398,7 +398,8 @@
   const DATE_FORMATS = ["auto", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "ddd, DD.MM.", "D. MMMM", "D MMMM YYYY"];
 
   // Benutzerrechte nach gemeinsamem Standard: „Wer sieht es“ / „Wer darf bedienen“ (HA-Benutzerkonten)
-  // Schlüssel: <p>visible_users, <p>visible_mode (only|except), view_only_users. Alt: users / waste_users (= only).
+  // Schlüssel: <p>visible_users, <p>visible_mode (only|except), restricted_users + restricted_mode (Glass Cards: view = nur ansehen).
+  // Alt: users / waste_users (= only), view_only_users (= restricted, view).
   const SERVICE_NAMES = /^(claude|mqtt|mqtt[-_ ]?user|node[-_ ]?red|esphome|zigbee2mqtt|music assistant|home assistant.*)$/i;
   let usersPromise = null;
   const loadUsers = (hass) => {
@@ -419,14 +420,14 @@
   const PERM = {
     de: {
       see: "Wer sieht es", control: "Wer darf bedienen", all: "Alle", only: "Nur ausgewählte Benutzer", except: "Alle außer ausgewählten Benutzern",
-      sum: (n, total) => `Sichtbar für ${n} von ${total} Benutzern`, everyoneCtl: "Alle, die es sehen", ro: (n) => `${n} Benutzer nur ansehen`,
-      roLabel: "Ausgewählte Benutzer nur ansehen:", hint: "Keine Auswahl = alle Benutzer.", hintCtl: "Keine Auswahl = alle, die es sehen, dürfen bedienen.",
+      sum: (n, total) => `Sichtbar für ${n} von ${total} Benutzern`, everyoneCtl: "Alle, die es sehen", ro: (n) => `${n} Benutzer eingeschränkt`,
+      roLabel: "Eingeschränkte Benutzer (nur ansehen):", hint: "Keine Auswahl = alle Benutzer.", hintCtl: "Keine Auswahl = alle, die es sehen, dürfen bedienen.",
       loading: "Benutzer werden geladen …", hidden: "Für dich ausgeblendet",
     },
     en: {
       see: "Who can see it", control: "Who can operate it", all: "Everyone", only: "Only selected users", except: "Everyone except selected users",
-      sum: (n, total) => `Visible to ${n} of ${total} users`, everyoneCtl: "Everyone who can see it", ro: (n) => `${n} users view only`,
-      roLabel: "Selected users view only:", hint: "No selection = all users.", hintCtl: "No selection = everyone who can see it may operate it.",
+      sum: (n, total) => `Visible to ${n} of ${total} users`, everyoneCtl: "Everyone who can see it", ro: (n) => `${n} users restricted`,
+      roLabel: "Restricted users (view only):", hint: "No selection = all users.", hintCtl: "No selection = everyone who can see it may operate it.",
       loading: "Loading users …", hidden: "Hidden for you",
     },
   };
@@ -443,9 +444,16 @@
     const me = hass?.user?.id;
     return mode === "except" ? !users.includes(me) : users.includes(me);
   };
-  const viewOnlyBy = (o, hass) => Array.isArray(o?.view_only_users) && o.view_only_users.includes(hass?.user?.id);
+  /** eingeschränkte Benutzer lesen (neu restricted_users, alt view_only_users) */
+  const restrictedList = (o) => (Array.isArray(o?.restricted_users) ? o.restricted_users : Array.isArray(o?.view_only_users) ? o.view_only_users : []);
+  // Glass Cards kennt nur die Stufe „view“ (nur ansehen); unbekannte Stufen werden sicherheitshalber wie „view“ behandelt
+  const viewOnlyBy = (o, hass) => restrictedList(o).includes(hass?.user?.id);
   /** alte Schlüssel (users / waste_users) auf den Standard umstellen */
   const migratePerm = (o, p) => {
+    if (o && Array.isArray(o.view_only_users)) {
+      const { view_only_users: ro, ...r } = o;
+      o = Array.isArray(r.restricted_users) || !ro.length ? r : { ...r, restricted_users: ro, restricted_mode: "view" };
+    }
     const old = p === "waste_" ? "waste_users" : "users";
     if (!o || !Array.isArray(o[old])) return o;
     const { [old]: list, ...rest } = o;
@@ -462,7 +470,7 @@
     const t = isDe(hass) ? PERM.de : PERM.en;
     const box = document.createElement("div");
     box.className = "perm";
-    const st = { ...visList(obj, p), viewOnly: [...(obj?.view_only_users || [])] };
+    const st = { ...visList(obj, p), viewOnly: [...restrictedList(obj)] };
     const emit = () => {
       const old = p === "waste_" ? "waste_users" : "users";
       const patch = {
@@ -470,7 +478,11 @@
         [`${p}visible_users`]: st.users.length ? [...st.users] : undefined,
         [`${p}visible_mode`]: st.users.length ? st.mode : undefined,
       };
-      if (withControl) patch.view_only_users = st.viewOnly.length ? [...st.viewOnly] : undefined;
+      if (withControl) {
+        patch.view_only_users = undefined;
+        patch.restricted_users = st.viewOnly.length ? [...st.viewOnly] : undefined;
+        patch.restricted_mode = st.viewOnly.length ? "view" : undefined;
+      }
       onChange(patch);
     };
     const avatar = (u) => u.pic
