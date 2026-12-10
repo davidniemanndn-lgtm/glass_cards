@@ -173,6 +173,11 @@ items:
     icon: mdi:shield
     entity: alarm_control_panel.home
     navigation_path: /alarm/0
+    span: 2                   # width in columns (1 … columns)
+  - name: Printer
+    icon: mdi:printer
+    entity: switch.printer_plug
+    value_entity: sensor.printer_plug_power  # small value pill top right
   - type: spacer
     title: Tools              # optional
   - name: Tools
@@ -185,6 +190,10 @@ items:
 ```
 
 A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
+
+**Width:** `span` lets a button cover several columns (e.g. 4 buttons in 3 columns: three in the first row, one across the whole second row).
+
+**Value top right:** `value_entity` shows a small pill with a measured value, e.g. power in W or current in A. When you pick a switch in the editor, the power (or current) sensor of the same device is filled in automatically. Switches and lights without an own state list turn their icon yellow when on.
 
 **Actions:** `tap_action` and `hold_action` (long press, 0.5 s) can be `navigate` (default for tap if a target is set), `toggle`, `more-info` or `none`. *Toggle* depends on the entity: alarm panels arm in `alarm_mode` (away, home, night, vacation, custom_bypass) when disarmed and disarm otherwise, locks lock/unlock, covers toggle, scenes and scripts run, buttons are pressed, everything else uses `homeassistant.toggle`. `confirm` asks before switching (default: yes for alarm panels and locks). If an alarm panel or lock needs a code, the Home Assistant keypad dialog opens instead – codes are never stored in the card.
 
