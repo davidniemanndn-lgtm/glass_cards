@@ -73,8 +73,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class LocationWeather(WeatherEntity):
     """Wetter dort, wo die Person bzw. das Gerät gerade ist."""
 
-    _attr_has_entity_name = True
-    _attr_name = None
+    # Name folgt dem Ort (z. B. „Wetter Steinfeld“), das Gerät behält den Namen des Eintrags
+    _attr_has_entity_name = False
     _attr_should_poll = False
     _attr_attribution = "Weather data by Open-Meteo.com"
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
@@ -226,6 +226,11 @@ class LocationWeather(WeatherEntity):
     @property
     def native_pressure(self) -> float | None:
         return self._cur.get("pressure_msl")
+
+    @property
+    def name(self) -> str:
+        german = (self.hass.config.language or "").startswith("de")
+        return f"{"Wetter" if german else "Weather"} {self._location_name()}"
 
     @property
     def extra_state_attributes(self) -> dict:
