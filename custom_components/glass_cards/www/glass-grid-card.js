@@ -480,7 +480,7 @@
 
   /** Editor eines Buttons (Kachelkarte und Einzelbutton gleich): Abschnitte Aussehen, Funktion, Messwert. */
   const effTap = (it) => it.tap_action || (it.navigation_path ? "navigate" : it.entity ? "more-info" : "navigate");
-  const buttonSchema = (it, hass, l, spanMax) => {
+  const buttonSchema = (it, hass, l, spanMax, vp) => {
     const tap = effTap(it);
     const hold = it.hold_action || "none";
     const acts = l.acts.map(([value, label]) => ({ value, label }));
@@ -511,7 +511,7 @@
     }
     if (tap === "toggle" || hold === "toggle") fn.push({ name: "confirm", selector: { boolean: {} } });
     const out = [sec("sec_btn_fn", fn), sec("sec_btn_look", look), sec("sec_btn_value", [{ name: "value_entity", selector: { entity: {} } }, ...(it.value_entity ? [{ name: "show_value", selector: { boolean: {} } }] : [])], !it.value_entity)];
-    const ring = ringSchema(it, hass, l), graph = graphSchema(it, hass, l), warn = warnSchema(it, hass);
+    const ring = ringSchema(it, hass, l), graph = vp === "ring" ? [] : graphSchema(it, hass, l), warn = warnSchema(it, hass);
     if (ring.length) out.push(sec("sec_btn_ring", ring, !!it.gauge));
     if (graph.length) out.push(sec("sec_btn_graph", graph, !!it.graph));
     if (warn.length) out.push(sec("sec_btn_warn", warn, false));
@@ -706,8 +706,12 @@
     /* Glass Grid: einzelne erhabene Taster mit Abstand, gedrückt eingelassen */
     .soft .grid { gap: 10px; padding: 12px; margin: 0; }
     .soft .btn, .soft .btn.nb { border-radius: 16px; background: var(--pz-surface); box-shadow: var(--pz-raised); }
-    .soft .btn:active { background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
+    /* Halo: dunklere Kacheln (wie der Hintergrund der Uhr-Wetter-Müll-Karte), erhaben nur durch den Schatten */
+    ha-card.card.halo { --pz-surface: linear-gradient(145deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.004)); }
+    ha-card.card.halo.light { --pz-surface: linear-gradient(145deg, #f6f8fb, #e9eef5); }
+    .soft .btn.pr { background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
     @media (hover: hover) { .soft .btn:hover { background: var(--pz-surface); box-shadow: var(--pz-raised), 0 0 0 1px color-mix(in srgb, var(--pz-text) 12%, transparent); } }
+    @media (hover: hover) { .soft .btn.pr { background: var(--pz-inset-bg); box-shadow: var(--pz-inset); } }
     /* Trenner und Trennlinien als eingelassene Rille */
     .soft .spacer { padding: 0 4px; min-height: 4px; margin: -3px 0; }
     .soft .spacer.titled { min-height: 24px; margin: 0; }
@@ -768,7 +772,7 @@
       -webkit-tap-highlight-color: transparent; transition: background .15s;
     }
     @media (hover: hover) { .btn:hover { background: rgba(255, 255, 255, 0.05); box-shadow: inset -1px -1px 0 var(--pz-line), inset 0 0 0 1px rgba(255, 255, 255, 0.09); } }
-    .btn:active { background: rgba(0, 0, 0, 0.18); }
+    .btn.pr { background: rgba(0, 0, 0, 0.18); }
     .btn ha-icon, .btn ha-state-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-icon, var(--pz-text))); }
     /* Messwert oben rechts (z. B. Leistung), als Glas-Pille */
     .btn .val { position: absolute; top: 8px; right: 8px; max-width: calc(100% - 16px); box-sizing: border-box;
@@ -970,7 +974,7 @@
 
     /** Verlauf (Graph) am unteren Rand des Buttons; Daten aus Verlauf bzw. Langzeitstatistik, alle 5 min neu. */
     _graph(it) {
-      if (!it.graph || !it.value_entity) return "";
+      if (!it.graph || !it.value_entity || this._config?.value_position === "ring") return "";
       const hours = Number(it.graph_hours) || 24;
       const key = `${it.value_entity}|${hours}`;
       this._hist = this._hist || {};
@@ -1144,7 +1148,7 @@
         const iconPx = it.big_icon
           ? Math.round(h * (halo ? (showName ? 0.56 : 0.69) : (showName ? 0.5 : 0.63)))
           : Math.max(16, Number(c.icon_size) || 56);
-        const iconPxG = it.graph && it.value_entity ? Math.round(iconPx * 0.72) : iconPx;
+        const iconPxG = it.graph && it.value_entity && c.value_position !== "ring" ? Math.round(iconPx * 0.72) : iconPx;
         const gpv = this._gauge(it);
         const style = `height:${h}px;${gpv !== null ? `--gp:${Math.abs(gpv)}%;--gq:${100 - Math.abs(gpv)}%;` : ""}${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${it.big_icon ? `min(${iconPxG}px, ${halo ? 82 : 86}cqw)` : `${iconPxG}px`};${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
         // ohne eigenen Namen: Name der Entität
@@ -1155,7 +1159,7 @@
         const gp = this._gauge(it);
         const gm = !it.gauge_mode || it.gauge_mode === "auto" ? autoMode(kindOf(this._hass, it)) : it.gauge_mode;
         const wk = this._warn(it);
-        return `<div class="btn${wk ? ` warn-${wk}` : ""}${it.graph && it.value_entity ? " hasgr" : ""}${noBottom.has(it) ? " nb" : ""}${gp !== null ? ` gauge${gp < 0 ? " gneg" : ""}${gm !== "single" && !(it.gauge_night && tintOf(c, this._hass)?.night) ? ` gscale${gm === "humidity" ? " ghum" : gm === "power" ? " gpow" : ""}` : ""}` : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}">
+        return `<div class="btn${wk ? ` warn-${wk}` : ""}${it.graph && it.value_entity && c.value_position !== "ring" ? " hasgr" : ""}${noBottom.has(it) ? " nb" : ""}${gp !== null ? ` gauge${gp < 0 ? " gneg" : ""}${gm !== "single" && !(it.gauge_night && tintOf(c, this._hass)?.night) ? ` gscale${gm === "humidity" ? " ghum" : gm === "power" ? " gpow" : ""}` : ""}` : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}">
             ${this._graph(it)}
             ${["bottom", "ring", "big", "side"].includes(c.value_position) ? "" : this._value(it)}
             <div class="in"><span class="iw">${this._icon(it)}${wk && it.warn_blink ? `<ha-icon class="wicon" icon="${wk === "frost" ? "mdi:snowflake" : "mdi:bacteria-outline"}"></ha-icon>` : ""}</span>
@@ -1186,17 +1190,31 @@
         const it = c.items[Number(el.dataset.i)];
         let timer = null;
         let held = false;
-        el.addEventListener("pointerdown", () => {
+        // Gedrückt-Optik erst nach kurzer Ruhe, nicht beim Wischen/Scrollen über den Button
+        let prT = null, sx = 0, sy = 0;
+        const unpress = () => { clearTimeout(prT); el.classList.remove("pr"); };
+        el.addEventListener("pointerdown", (e) => {
           held = false;
+          sx = e.clientX; sy = e.clientY;
           clearTimeout(timer);
+          clearTimeout(prT);
+          prT = setTimeout(() => el.classList.add("pr"), 120);
           timer = setTimeout(() => { held = true; this._action(it, "hold"); }, 500);
         });
-        const cancel = () => clearTimeout(timer);
+        el.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) { clearTimeout(timer); unpress(); } });
+        const cancel = () => { clearTimeout(timer); unpress(); };
         el.addEventListener("pointerleave", cancel);
         el.addEventListener("pointercancel", cancel);
         el.addEventListener("pointerup", cancel);
         el.addEventListener("contextmenu", (e) => e.preventDefault());
-        el.addEventListener("click", () => { if (!held) this._action(it, "tap"); held = false; });
+        el.addEventListener("click", () => {
+          if (!held) {
+            el.classList.add("pr");
+            setTimeout(() => el.classList.remove("pr"), 160);
+            this._action(it, "tap");
+          }
+          held = false;
+        });
       });
     }
 
@@ -1328,7 +1346,7 @@
         { name: "spacer_style", selector: { select: { mode: "dropdown", options: this._l.spacer_styles.map(([value, label]) => ({ value, label })) } } },
       ];
       if (it.type === "placeholder") return [{ name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } }];
-      return buttonSchema(it, this._hass, this._l, Math.max(1, Math.min(8, Number(this._config.columns) || 2)));
+      return buttonSchema(it, this._hass, this._l, Math.max(1, Math.min(8, Number(this._config.columns) || 2)), this._config.value_position);
     }
 
     _form(schema, data, onChange) {
@@ -1533,7 +1551,7 @@
 
     _schema() {
       const l = this._l;
-      return buttonSchema(this._config, this._hass, l, 0);
+      return buttonSchema(this._config, this._hass, l, 0, this._config.value_position);
     }
 
     _lookSchema() {
