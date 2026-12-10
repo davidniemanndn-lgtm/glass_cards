@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.28";
+  const VERSION = "2026.12.29";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -428,7 +428,8 @@
     .soft .btn:active { background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
     @media (hover: hover) { .soft .btn:hover { background: var(--pz-surface); box-shadow: var(--pz-raised), 0 0 0 1px color-mix(in srgb, var(--pz-text) 12%, transparent); } }
     /* Trenner und Trennlinien als eingelassene Rille */
-    .soft .spacer { padding: 0 4px; min-height: 18px; }
+    .soft .spacer { padding: 0 4px; min-height: 4px; margin: -3px 0; }
+    .soft .spacer.titled { min-height: 24px; margin: 0; }
     .soft .spacer::before, .soft .spacer::after { height: 4px; border-radius: 4px; background: var(--pz-inset-bg); box-shadow: var(--pz-inset); }
     .soft .spacer:not(.titled)::after { display: none; }
     .soft .sep { height: 4px; border-radius: 4px; background: var(--pz-inset-bg) !important; box-shadow: var(--pz-inset); margin: 2px 0; }
