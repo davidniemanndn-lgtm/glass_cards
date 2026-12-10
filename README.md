@@ -30,7 +30,9 @@ All cards have a full graphical editor and are loaded on every dashboard by the 
 2. Install **Glass Cards** and restart Home Assistant.
 3. *Settings → Devices & services → Add integration → Glass Cards* and choose
    - **Cards only** – just provides both cards, or
-   - **Waste pickup source** – additionally creates the sensor used by Glass Window (see below). Either choice makes both cards available.
+   - **Waste pickup source** – additionally creates the sensor used by Glass Window (see below),
+   - **Weather at the location of a person or device** – creates a weather entity that follows that person's phone (see below).
+   Every choice makes all cards available.
 
 ### Manual
 Copy `custom_components/glass_cards` to `/config/custom_components/`, restart, then add the integration.
@@ -56,6 +58,16 @@ look: soft      # glass | soft
 - Clock, weather and waste can each be shown or hidden; the waste part can be limited to selected users.
 - The mapping of waste types to icons and colors is configurable in the editor.
 
+### Weather at the location of a person or device
+
+Add *Weather at the location of a person or device* in Glass Cards and pick a `person` or `device_tracker` with GPS (e.g. the companion app). This creates a weather entity (current conditions, hourly forecast for 24 h, daily forecast for 7 days) from [Open-Meteo](https://open-meteo.com) – free, no account or API key.
+
+- Updated every 15 minutes and right away when the device moves by more than about 1 km.
+- Only coordinates rounded to 0.01° (about 1 km) are sent to Open-Meteo. The position is not turned into a place name; the attribute `location_name` is the zone the device is in (e.g. *Home*) or *Away*.
+- Without a position the Home Assistant location is used.
+
+In Glass Window switch on **Weather at the location of the signed-in user** (`weather_follow_user: true`): every user then sees the weather where their own phone is (via the person linked to their user). Users without location weather get the configured `weather_entity`.
+
 ### Data source: Waste Collection Schedule
 
 The waste data comes from [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule), which must already be set up. Add a *Waste pickup source* in Glass Cards and pick its **sensor or calendar**. This creates one entity:
@@ -73,6 +85,7 @@ clock_seconds: true
 clock_color: "#f4f4f5"     # optional; seconds are shown slightly darker
 clock_night: true         # clock follows the night color after sunset
 show_weather: true
+weather_follow_user: false # weather at the location of the signed-in user
 weather_entity: weather.home
 show_waste: true
 entity: sensor.waste_next_pickup
