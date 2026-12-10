@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.29";
+  const VERSION = "2026.12.30";
   const CARD = "glass-grid-card";
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
@@ -15,7 +15,7 @@
   const isLight = (style, hass) =>
     style === "light" || ((style || "auto") === "auto" && hass?.themes?.darkMode === false);
 
-  const visible = (item, hass) => !Array.isArray(item.users) || !item.users.length || item.users.includes(hass?.user?.id);
+  const visible = (item, hass) => visibleBy(item, "", hass);
 
   /** Farbe von Symbol/Text: Alarmanlage nach Zustand, sonst nachts (Sonne unter Horizont) die Nachtfarbe. */
   /** Farben eines Buttons: Text in Tages-/Nachtfarbe; Symbol nach Zustand (optional blinkend), sonst wie der Text. */
@@ -336,69 +336,156 @@
     ];
   };
 
-  // Sichtbarkeit: Liste der Personen (person.*) mit Haken = sieht es. Alle angehakt = keine Einschränkung (nichts gespeichert),
-  // keiner angehakt = für niemanden sichtbar (["none"]).
-  // Dienstkonten (KI-Assistent, MQTT, Node-RED …) sind oft als Person angelegt, aber keine Menschen
+  // Benutzerrechte nach gemeinsamem Standard: „Wer sieht es“ / „Wer darf bedienen“ (HA-Benutzerkonten)
+  // Schlüssel: <p>visible_users, <p>visible_mode (only|except), view_only_users. Alt: users / waste_users (= only).
   const SERVICE_NAMES = /^(claude|mqtt|mqtt[-_ ]?user|node[-_ ]?red|esphome|zigbee2mqtt|music assistant|home assistant.*)$/i;
-  const personList = (hass) => Object.values(hass?.states || {})
-    .filter((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && !SERVICE_NAMES.test(s.attributes.friendly_name || s.entity_id.slice(7)))
-    .map((s) => ({ id: s.attributes.user_id, name: s.attributes.friendly_name || s.entity_id }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const usersEditor = (label, stored, hass, onChange) => {
-    const people = personList(hass);
-    const all = !Array.isArray(stored) || !stored.length;
+  let usersPromise = null;
+  const loadUsers = (hass) => {
+    if (!usersPromise) {
+      usersPromise = hass.callWS({ type: "config/auth/list" }).then((list) => {
+        const pics = {};
+        Object.entries(hass.states || {}).forEach(([id, s]) => {
+          if (id.startsWith("person.") && s?.attributes?.user_id) pics[s.attributes.user_id] = s.attributes.entity_picture || null;
+        });
+        return list
+          .filter((u) => !u.system_generated && u.is_active !== false && !SERVICE_NAMES.test(u.name || ""))
+          .map((u) => ({ id: u.id, name: u.name || u.id, pic: pics[u.id] || null }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+      }).catch(() => { usersPromise = null; return []; });
+    }
+    return usersPromise;
+  };
+  const PERM = {
+    de: {
+      see: "Wer sieht es", control: "Wer darf bedienen", all: "Alle", only: "Nur ausgewählte Benutzer", except: "Alle außer ausgewählten Benutzern",
+      sum: (n, total) => `Sichtbar für ${n} von ${total} Benutzern`, everyoneCtl: "Alle, die es sehen", ro: (n) => `${n} Benutzer nur ansehen`,
+      roLabel: "Ausgewählte Benutzer nur ansehen:", hint: "Keine Auswahl = alle Benutzer.", hintCtl: "Keine Auswahl = alle, die es sehen, dürfen bedienen.",
+      loading: "Benutzer werden geladen …", hidden: "Für dich ausgeblendet",
+    },
+    en: {
+      see: "Who can see it", control: "Who can operate it", all: "Everyone", only: "Only selected users", except: "Everyone except selected users",
+      sum: (n, total) => `Visible to ${n} of ${total} users`, everyoneCtl: "Everyone who can see it", ro: (n) => `${n} users view only`,
+      roLabel: "Selected users view only:", hint: "No selection = all users.", hintCtl: "No selection = everyone who can see it may operate it.",
+      loading: "Loading users …", hidden: "Hidden for you",
+    },
+  };
+  /** Sichtbarkeit eines Objekts lesen (Vorsatz p: "" oder z. B. "waste_"), alte Schlüssel eingeschlossen */
+  const visList = (o, p) => {
+    const k = o?.[`${p}visible_users`];
+    if (Array.isArray(k)) return { users: k, mode: o[`${p}visible_mode`] === "except" ? "except" : "only" };
+    const legacy = p === "waste_" ? o?.waste_users : p === "" ? o?.users : null;
+    return { users: Array.isArray(legacy) ? legacy : [], mode: "only" };
+  };
+  const visibleBy = (o, p, hass) => {
+    const { users, mode } = visList(o, p);
+    if (!users.length) return true;
+    const me = hass?.user?.id;
+    return mode === "except" ? !users.includes(me) : users.includes(me);
+  };
+  const viewOnlyBy = (o, hass) => Array.isArray(o?.view_only_users) && o.view_only_users.includes(hass?.user?.id);
+  /** alte Schlüssel (users / waste_users) auf den Standard umstellen */
+  const migratePerm = (o, p) => {
+    const old = p === "waste_" ? "waste_users" : "users";
+    if (!o || !Array.isArray(o[old])) return o;
+    const { [old]: list, ...rest } = o;
+    if (Array.isArray(rest[`${p}visible_users`])) return rest;
+    return list.length ? { ...rest, [`${p}visible_users`]: list, [`${p}visible_mode`]: "only" } : rest;
+  };
+  const applyPatch = (o, patch) => {
+    const n = { ...o };
+    Object.entries(patch).forEach(([k, v]) => { if (v === undefined) delete n[k]; else n[k] = v; });
+    return n;
+  };
+  /** Editor-Bereich „Wer sieht es“ (+ „Wer darf bedienen“, wenn withControl); onChange(patch), undefined = Schlüssel entfernen */
+  const permEditor = (hass, obj, p, withControl, onChange) => {
+    const t = isDe(hass) ? PERM.de : PERM.en;
     const box = document.createElement("div");
-    box.className = "vis";
-    box.innerHTML = `<style>
-        .vis { margin: 10px 0 4px; }
-        .vis .vh { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
-        .vis .ban { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; }
-        .vis .ban.ok { background: rgba(76, 175, 80, 0.12); }
-        .vis .ban.lim { background: rgba(255, 152, 0, 0.13); }
-        .vis .ban ha-icon { --mdc-icon-size: 22px; }
-        .vis .ban.ok ha-icon { color: var(--success-color, #4caf50); }
-        .vis .ban.lim ha-icon { color: var(--warning-color, #ff9800); }
-        .vis .ban b { display: block; font-size: 14px; font-weight: 500; }
-        .vis .ban small { display: block; font-size: 12px; color: var(--secondary-text-color); }
-        .vis label { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; cursor: pointer; }
-        .vis input { width: 18px; height: 18px; accent-color: var(--primary-color); cursor: pointer; }
-      </style><div class="vh"></div><div class="ban"><ha-icon></ha-icon><div><b></b><small></small></div></div>`;
-    box.querySelector(".vh").textContent = label;
-    const de = isDe(hass);
-    const banner = (n, total) => {
-      const ban = box.querySelector(".ban");
-      const allOn = n === total;
-      ban.className = `ban ${allOn ? "ok" : "lim"}`;
-      ban.querySelector("ha-icon").setAttribute("icon", allOn ? "mdi:eye" : n ? "mdi:eye-check" : "mdi:eye-off");
-      ban.querySelector("b").textContent = allOn
-        ? (de ? "Aktuelle Sichtbarkeit: für alle" : "Current visibility: everyone")
-        : n ? (de ? `Eingeschränkt: ${n} von ${total} Personen` : `Limited: ${n} of ${total} people`)
-          : (de ? "Für niemanden sichtbar" : "Visible to nobody");
-      ban.querySelector("small").textContent = allOn
-        ? (de ? "Es ist keine Einschränkung festgelegt – Haken entfernen, um für jemanden auszublenden" : "No restriction set – uncheck people to hide it for them")
-        : (de ? "Nur angehakte Personen sehen es" : "Only checked people see it");
-    };
-    const boxes = people.map((p) => {
-      const row = document.createElement("label");
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = all || stored.includes(p.id);
-      cb.dataset.id = p.id;
-      const span = document.createElement("span");
-      span.textContent = p.name;
-      row.append(cb, span);
-      box.appendChild(row);
-      return cb;
-    });
+    box.className = "perm";
+    const st = { ...visList(obj, p), viewOnly: [...(obj?.view_only_users || [])] };
     const emit = () => {
-      const ids = boxes.filter((b) => b.checked).map((b) => b.dataset.id);
-      banner(ids.length, boxes.length);
-      onChange(ids.length === boxes.length ? undefined : ids.length ? ids : ["none"]);
+      const old = p === "waste_" ? "waste_users" : "users";
+      const patch = {
+        [old]: undefined,
+        [`${p}visible_users`]: st.users.length ? [...st.users] : undefined,
+        [`${p}visible_mode`]: st.users.length ? st.mode : undefined,
+      };
+      if (withControl) patch.view_only_users = st.viewOnly.length ? [...st.viewOnly] : undefined;
+      onChange(patch);
     };
-    boxes.forEach((b) => b.addEventListener("change", emit));
-    banner(boxes.filter((b) => b.checked).length, boxes.length);
+    const avatar = (u) => u.pic
+      ? `<img class="av" src="${esc(u.pic)}" alt="">`
+      : `<span class="av">${esc(u.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`;
+    const draw = (users) => {
+      const known = new Set(users.map((u) => u.id));
+      const extra = st.users.filter((id) => !known.has(id) && id !== "none").map((id) => ({ id, name: id, pic: null }));
+      const all = [...users, ...extra];
+      const sel = st.users.filter((id) => all.some((u) => u.id === id));
+      const n = !sel.length ? all.length : st.mode === "except" ? all.length - sel.length : sel.length;
+      const row = (u, checked, kind) => `<label class="u"><input type="checkbox" data-k="${kind}" data-id="${esc(u.id)}" ${checked ? "checked" : ""}>${avatar(u)}<span>${esc(u.name)}</span></label>`;
+      box.innerHTML = `<style>
+          .perm { margin: 6px 0; }
+          .perm .ph { font-weight: 500; font-size: 14px; margin: 12px 0 4px; }
+          .perm .sum { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; margin-bottom: 6px; font-size: 14px; }
+          .perm .sum.ok { background: rgba(76, 175, 80, 0.12); }
+          .perm .sum.lim { background: rgba(255, 152, 0, 0.13); }
+          .perm .sum ha-icon { --mdc-icon-size: 20px; }
+          .perm .sum.ok ha-icon { color: var(--success-color, #4caf50); }
+          .perm .sum.lim ha-icon { color: var(--warning-color, #ff9800); }
+          .perm .modes { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; font-size: 14px; }
+          .perm .modes label, .perm .u { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+          .perm .u { padding: 4px 0; font-size: 14px; }
+          .perm input { width: 18px; height: 18px; accent-color: var(--primary-color); cursor: pointer; margin: 0; }
+          .perm .av { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; display: inline-flex; align-items: center; justify-content: center;
+            background: var(--secondary-background-color, #333); color: var(--secondary-text-color); font-size: 11px; font-weight: 600; flex: 0 0 auto; }
+          .perm .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 2px; }
+          .perm .rolab { font-size: 13px; color: var(--secondary-text-color); margin: 2px 0; }
+        </style>
+        <div class="ph">${esc(t.see)}</div>
+        <div class="sum ${sel.length ? "lim" : "ok"}"><ha-icon icon="${sel.length ? "mdi:eye-check" : "mdi:eye"}"></ha-icon><span>${esc(sel.length ? t.sum(n, all.length) : `${t.all} – ${t.sum(all.length, all.length)}`)}</span></div>
+        ${sel.length ? `<div class="modes">
+          <label><input type="radio" name="m${p}" value="only" ${st.mode !== "except" ? "checked" : ""}>${esc(t.only)}</label>
+          <label><input type="radio" name="m${p}" value="except" ${st.mode === "except" ? "checked" : ""}>${esc(t.except)}</label></div>` : ""}
+        ${all.map((u) => row(u, st.users.includes(u.id), "v")).join("")}
+        <div class="hint">${esc(t.hint)}</div>
+        ${withControl ? `<div class="ph">${esc(t.control)}</div>
+          <div class="sum ${st.viewOnly.length ? "lim" : "ok"}"><ha-icon icon="${st.viewOnly.length ? "mdi:hand-back-left-off" : "mdi:gesture-tap"}"></ha-icon><span>${esc(st.viewOnly.length ? t.ro(st.viewOnly.length) : t.everyoneCtl)}</span></div>
+          <div class="rolab">${esc(t.roLabel)}</div>
+          ${all.map((u) => row(u, st.viewOnly.includes(u.id), "r")).join("")}
+          <div class="hint">${esc(t.hintCtl)}</div>` : ""}`;
+      box.querySelectorAll("input[type=checkbox]").forEach((cb) => cb.addEventListener("change", () => {
+        const list = cb.dataset.k === "v" ? st.users : st.viewOnly;
+        const id = cb.dataset.id;
+        const i = list.indexOf(id);
+        if (cb.checked && i < 0) list.push(id);
+        if (!cb.checked && i >= 0) list.splice(i, 1);
+        if (cb.dataset.k === "v") st.users = st.users.filter((x) => x !== "none");
+        emit();
+        draw(users);
+      }));
+      box.querySelectorAll("input[type=radio]").forEach((rb) => rb.addEventListener("change", () => { st.mode = rb.value; emit(); draw(users); }));
+    };
+    box.textContent = t.loading;
+    loadUsers(hass).then(draw);
     return box;
   };
+  /** aufklappbarer Abschnitt im Editor */
+  const section = (title, open = true) => {
+    const d = document.createElement("details");
+    d.className = "sec";
+    d.open = open;
+    d.innerHTML = `<summary></summary><div class="sb"></div>`;
+    d.querySelector("summary").textContent = title;
+    return d;
+  };
+  const SECTION_CSS = `
+    .sec { border: 1px solid var(--divider-color); border-radius: 12px; margin-bottom: 12px; }
+    .sec > summary { cursor: pointer; padding: 12px 14px; font-weight: 500; font-size: 15px; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .sec > summary::-webkit-details-marker { display: none; }
+    .sec > summary::after { content: "▾"; color: var(--secondary-text-color); }
+    .sec:not([open]) > summary::after { content: "▸"; }
+    .sec > .sb { padding: 0 14px 14px; }
+    .sub2 { font-weight: 500; font-size: 14px; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--divider-color); }
+  `;
 
   // Stil „Soft“: erhabener Look wie Cover Control & Schedule (Neumorphismus) statt Glas
   const SOFT_CSS = `
@@ -496,6 +583,8 @@
     .btn.blink ha-icon { animation: gg-blink var(--blink, 1s) ease-in-out infinite; }
     @keyframes gg-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
     .empty { padding: 24px; text-align: center; color: var(--pz-muted); }
+    .btn.hid { opacity: 0.4; }
+    .btn.ro { cursor: default; }
   `;
 
   class GlassGridCard extends HTMLElement {
@@ -535,7 +624,8 @@
       const c = this._config;
       const cols = Math.max(1, Math.min(8, Number(c.columns) || 2));
       const h = Math.max(40, Number(c.button_height) || 100);
-      const items = c.items.filter((i) => visible(i, this._hass));
+      const preview = isPreviewEl(this);
+      const items = c.items.filter((i) => preview || visible(i, this._hass));
       // Buttons in der Reihe direkt vor einem Trenner markieren (keine Doppellinie)
       const noBottom = new Set();
       let run = [];
@@ -553,7 +643,9 @@
         }
         const col = colorFor(it, c, this._hass);
         const style = `height:${h}px;--pb-icon:${Math.max(16, Number(c.icon_size) || 56)}px;${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
-        return `<div class="btn${noBottom.has(it) ? " nb" : ""}${col.blink ? " blink" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(it.name || "")}">
+        const hid = !visible(it, this._hass);
+        const ro = viewOnlyBy(it, this._hass);
+        return `<div class="btn${noBottom.has(it) ? " nb" : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${it.name || ""} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : it.name || "")}">
             ${it.icon ? `<ha-icon icon="${esc(it.icon)}"></ha-icon>` : ""}
             ${it.name ? `<div class="nm">${esc(it.name)}</div>` : ""}
           </div>`;
@@ -588,7 +680,7 @@
 
     /** Aktion eines Buttons: navigate, toggle, more-info oder none (Standard: Tippen navigiert, sonst Details) */
     _action(it, kind) {
-      if (!it) return;
+      if (!it || viewOnlyBy(it, this._hass)) return;
       let act = kind === "hold" ? it.hold_action : it.tap_action;
       if (!act) act = kind === "hold" ? "none" : it.navigation_path ? "navigate" : it.entity ? "more-info" : "none";
       if (act === "none") return;
@@ -640,30 +732,35 @@
   /* ---------- Grafischer Editor ---------- */
   const EL = {
     de: {
-      columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
+      sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
       night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Aktion beim Tippen", hold_action: "Aktion beim Halten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren (Ziel)"], ["toggle", "Umschalten (Entität)"], ["more-info", "Details öffnen (Entität)"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). Ohne eigene Liste nutzt eine Alarmanlage: ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
       spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
-      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben wie Cover Control & Schedule)"]], styles: [["auto", "Automatischer Darkmode (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
+      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
     en: {
-      columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
+      sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
       night_title: "Night color (after sunset)", tap_action: "Tap action", hold_action: "Hold action", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Navigate (target)"], ["toggle", "Toggle (entity)"], ["more-info", "Open details (entity)"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). Without an own list an alarm panel uses: triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
       spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
-      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised, like Cover Control & Schedule)"]], styles: [["auto", "Automatic dark mode (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
+      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
   };
 
   class GlassGridCardEditor extends HTMLElement {
     setConfig(config) {
-      this._config = { ...DEFAULTS, ...config, items: Array.isArray(config.items) ? config.items : [] };
+      const items = Array.isArray(config.items) ? config.items : [];
+      const migrated = items.map((it) => migratePerm(it, ""));
+      this._config = { ...DEFAULTS, ...config, items: migrated };
+      if (migrated.some((it, i) => it !== items[i])) {
+        queueMicrotask(() => this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true })));
+      }
       this._render();
     }
 
@@ -671,14 +768,6 @@
       this._hass = hass;
       this.shadowRoot?.querySelectorAll("ha-form").forEach((f) => { f.hass = hass; });
       nightSync(this);
-      if (!this._users && hass?.user?.is_admin) {
-        this._users = [];
-        hass.callWS({ type: "config/auth/list" }).then((list) => {
-          this._users = list.filter((u) => !u.system_generated && u.is_active !== false).map((u) => ({ value: u.id, label: u.name }));
-          this._built = false;
-          this._render();
-        }).catch(() => {});
-      }
       if (!this._built) this._render();
     }
 
@@ -702,8 +791,6 @@
 
     _itemSchema(it) {
       if (it.type === "spacer") return [{ name: "title", selector: { text: {} } }];
-      const users = [...(this._users || [])];
-      (it.users || []).forEach((id) => { if (!users.some((u) => u.value === id)) users.push({ value: id, label: id }); });
       return [
         { type: "grid", name: "", schema: [
           { name: "name", selector: { text: {} } },
@@ -760,13 +847,22 @@
         button.ib { padding: 2px 6px; line-height: 0; }
         button.ib ha-icon { --mdc-icon-size: 18px; }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-        .nightbox { margin-top: 16px; border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; }
-      </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.colors_title)}</div><div class="nf"></div></div><div class="items"><div class="head">${esc(l.items)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
-      <div class="actions"><button class="add">${esc(l.add)}</button><button class="add-sp">${esc(l.add_spacer)}</button></div></div>`;
-
+        .items { margin-top: 0; }
+        ${SECTION_CSS}
+      </style><div class="secs"></div>`;
+      const secL = section(l.sec_look);
+      const secI = section(l.items);
+      root.querySelector(".secs").append(secL, secI);
       this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, items: this._config.items }));
-      root.querySelector(".main").appendChild(this._main);
-      root.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb)));
+      const colorsHead = document.createElement("div");
+      colorsHead.className = "sub2";
+      colorsHead.textContent = l.colors_title;
+      secL.querySelector(".sb").append(this._main, colorsHead, buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb)));
+      const itemsBox = document.createElement("div");
+      itemsBox.className = "items";
+      itemsBox.innerHTML = `<div class="hint">${esc(l.hint)}</div><div class="list"></div>
+        <div class="actions"><button class="add">${esc(l.add)}</button><button class="add-sp">${esc(l.add_spacer)}</button></div>`;
+      secI.querySelector(".sb").append(itemsBox);
 
       const list = root.querySelector(".list");
       this._open = this._open ?? -1;
@@ -793,12 +889,8 @@
         });
         box.querySelector(".body").appendChild(f);
         if (it.type !== "spacer") {
-          box.querySelector(".body").appendChild(usersEditor(l.users, it.users, this._hass, (u) => {
-            const next = this._config.items.map((x, j) => {
-              if (j !== i) return x;
-              const { users, ...rest } = x;
-              return u ? { ...rest, users: u } : rest;
-            });
+          box.querySelector(".body").appendChild(permEditor(this._hass, it, "", true, (patch) => {
+            const next = this._config.items.map((x, j) => (j === i ? applyPatch(x, patch) : x));
             this._update({ ...this._config, items: next });
           }));
         }
@@ -856,7 +948,7 @@
       if (!config) throw new Error("Invalid configuration");
       super.setConfig({
         ...DEFAULTS, ...config, columns: 1,
-        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", state_colors: config.state_colors, users: config.users, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
+        items: [{ type: "button", name: config.name || "", icon: config.icon || "", navigation_path: config.navigation_path || "", entity: config.entity || "", state_colors: config.state_colors, users: config.users, visible_users: config.visible_users, visible_mode: config.visible_mode, view_only_users: config.view_only_users, tap_action: config.tap_action, hold_action: config.hold_action, alarm_mode: config.alarm_mode, confirm: config.confirm }],
       });
     }
 
@@ -868,8 +960,10 @@
   class GlassButtonCardEditor extends HTMLElement {
     setConfig(config) {
       const { items, columns, ...rest } = config || {};
-      this._config = { ...DEFAULTS, ...rest };
+      const migrated = migratePerm(rest, "");
+      this._config = { ...DEFAULTS, ...migrated };
       delete this._config.columns;
+      if (migrated !== rest) queueMicrotask(() => this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true })));
       this._render();
     }
 
@@ -892,15 +986,19 @@
         { name: "navigation_path", selector: { navigation: {} } },
         { name: "entity", selector: { entity: {} } },
         ...actionSchema(l),
+      ];
+    }
+
+    _lookSchema() {
+      const l = this._l;
+      return [
+        { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
+        { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
         { type: "grid", name: "", schema: [
           { name: "button_height", selector: { number: { min: 40, max: 300, step: 1, mode: "box" } } },
           { name: "icon_size", selector: { number: { min: 16, max: 120, step: 1, mode: "box" } } },
         ] },
-        { type: "grid", name: "", schema: [
-          { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
-          { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
-          { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
-        ] },
+        { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
       ];
     }
 
@@ -919,6 +1017,7 @@
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       if (this._built) {
         this._main.data = this._config;
+        this._fLook.data = this._config;
         nightSync(this);
         return;
       }
@@ -927,17 +1026,23 @@
       this.shadowRoot.innerHTML = `<style>
           .head { font-weight: 500; margin-bottom: 4px; }
           .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 12px; }
-          .nightbox { margin-top: 16px; border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; }
-        </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.colors_title)}</div><div class="nf"></div></div>
-        <div class="hint">${esc(l.width_hint)}</div>`;
-      this._main = this._form(this._schema(), (v) => this._update({ ...this._config, ...v }));
-      this.shadowRoot.querySelector(".main").appendChild(this._main);
-      this.shadowRoot.querySelector(".main").appendChild(rulesEditor(l, this._config, this._hass, (rules) => this._update({ ...this._config, state_colors: rules })));
-      this.shadowRoot.querySelector(".main").appendChild(usersEditor(l.users, this._config.users, this._hass, (u) => {
-        const { users, ...rest } = this._config;
-        this._update(u ? { ...rest, users: u } : rest);
-      }));
-      this.shadowRoot.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, cb)));
+          ${SECTION_CSS}
+        </style><div class="secs"></div><div class="hint">${esc(l.width_hint)}</div>`;
+      const merge = (v) => this._update({ ...this._config, ...v });
+      const secB = section(l.sec_button);
+      const secL = section(l.sec_look);
+      this.shadowRoot.querySelector(".secs").append(secB, secL);
+      this._main = this._form(this._schema(), merge);
+      secB.querySelector(".sb").append(
+        this._main,
+        rulesEditor(l, this._config, this._hass, (rules) => this._update({ ...this._config, state_colors: rules })),
+        permEditor(this._hass, this._config, "", true, (patch) => this._update(applyPatch(this._config, patch))),
+      );
+      this._fLook = this._form(this._lookSchema(), merge);
+      const colorsHead = document.createElement("div");
+      colorsHead.className = "sub2";
+      colorsHead.textContent = l.colors_title;
+      secL.querySelector(".sb").append(this._fLook, colorsHead, buildColorBox(this, l, (schema, cb) => this._form(schema, cb)));
     }
 
     _update(config) {

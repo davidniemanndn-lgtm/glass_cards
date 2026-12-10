@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.29";
+  const VERSION = "2026.12.30";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -170,8 +170,7 @@
     return { icon: FALLBACK.icon, color: colorOf(FALLBACK.color), name: type };
   };
 
-  const wasteVisible = (c, hass) =>
-    c.show_waste !== false && (!Array.isArray(c.waste_users) || !c.waste_users.length || c.waste_users.includes(hass?.user?.id));
+  const wasteVisible = (c, hass) => c.show_waste !== false && visibleBy(c, "waste_", hass);
 
   // Glas-Look wie „Liquid Glass“: spiegelnder Verlaufsrand, Lichtreflex folgt Maus/Finger
   const GLASS_CSS = `
@@ -398,69 +397,156 @@
   };
   const DATE_FORMATS = ["auto", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "ddd, DD.MM.", "D. MMMM", "D MMMM YYYY"];
 
-  // Sichtbarkeit: Liste der Personen (person.*) mit Haken = sieht es. Alle angehakt = keine Einschränkung (nichts gespeichert),
-  // keiner angehakt = für niemanden sichtbar (["none"]).
-  // Dienstkonten (KI-Assistent, MQTT, Node-RED …) sind oft als Person angelegt, aber keine Menschen
+  // Benutzerrechte nach gemeinsamem Standard: „Wer sieht es“ / „Wer darf bedienen“ (HA-Benutzerkonten)
+  // Schlüssel: <p>visible_users, <p>visible_mode (only|except), view_only_users. Alt: users / waste_users (= only).
   const SERVICE_NAMES = /^(claude|mqtt|mqtt[-_ ]?user|node[-_ ]?red|esphome|zigbee2mqtt|music assistant|home assistant.*)$/i;
-  const personList = (hass) => Object.values(hass?.states || {})
-    .filter((s) => s.entity_id.startsWith("person.") && s.attributes.user_id && !SERVICE_NAMES.test(s.attributes.friendly_name || s.entity_id.slice(7)))
-    .map((s) => ({ id: s.attributes.user_id, name: s.attributes.friendly_name || s.entity_id }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const usersEditor = (label, stored, hass, onChange) => {
-    const people = personList(hass);
-    const all = !Array.isArray(stored) || !stored.length;
+  let usersPromise = null;
+  const loadUsers = (hass) => {
+    if (!usersPromise) {
+      usersPromise = hass.callWS({ type: "config/auth/list" }).then((list) => {
+        const pics = {};
+        Object.entries(hass.states || {}).forEach(([id, s]) => {
+          if (id.startsWith("person.") && s?.attributes?.user_id) pics[s.attributes.user_id] = s.attributes.entity_picture || null;
+        });
+        return list
+          .filter((u) => !u.system_generated && u.is_active !== false && !SERVICE_NAMES.test(u.name || ""))
+          .map((u) => ({ id: u.id, name: u.name || u.id, pic: pics[u.id] || null }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+      }).catch(() => { usersPromise = null; return []; });
+    }
+    return usersPromise;
+  };
+  const PERM = {
+    de: {
+      see: "Wer sieht es", control: "Wer darf bedienen", all: "Alle", only: "Nur ausgewählte Benutzer", except: "Alle außer ausgewählten Benutzern",
+      sum: (n, total) => `Sichtbar für ${n} von ${total} Benutzern`, everyoneCtl: "Alle, die es sehen", ro: (n) => `${n} Benutzer nur ansehen`,
+      roLabel: "Ausgewählte Benutzer nur ansehen:", hint: "Keine Auswahl = alle Benutzer.", hintCtl: "Keine Auswahl = alle, die es sehen, dürfen bedienen.",
+      loading: "Benutzer werden geladen …", hidden: "Für dich ausgeblendet",
+    },
+    en: {
+      see: "Who can see it", control: "Who can operate it", all: "Everyone", only: "Only selected users", except: "Everyone except selected users",
+      sum: (n, total) => `Visible to ${n} of ${total} users`, everyoneCtl: "Everyone who can see it", ro: (n) => `${n} users view only`,
+      roLabel: "Selected users view only:", hint: "No selection = all users.", hintCtl: "No selection = everyone who can see it may operate it.",
+      loading: "Loading users …", hidden: "Hidden for you",
+    },
+  };
+  /** Sichtbarkeit eines Objekts lesen (Vorsatz p: "" oder z. B. "waste_"), alte Schlüssel eingeschlossen */
+  const visList = (o, p) => {
+    const k = o?.[`${p}visible_users`];
+    if (Array.isArray(k)) return { users: k, mode: o[`${p}visible_mode`] === "except" ? "except" : "only" };
+    const legacy = p === "waste_" ? o?.waste_users : p === "" ? o?.users : null;
+    return { users: Array.isArray(legacy) ? legacy : [], mode: "only" };
+  };
+  const visibleBy = (o, p, hass) => {
+    const { users, mode } = visList(o, p);
+    if (!users.length) return true;
+    const me = hass?.user?.id;
+    return mode === "except" ? !users.includes(me) : users.includes(me);
+  };
+  const viewOnlyBy = (o, hass) => Array.isArray(o?.view_only_users) && o.view_only_users.includes(hass?.user?.id);
+  /** alte Schlüssel (users / waste_users) auf den Standard umstellen */
+  const migratePerm = (o, p) => {
+    const old = p === "waste_" ? "waste_users" : "users";
+    if (!o || !Array.isArray(o[old])) return o;
+    const { [old]: list, ...rest } = o;
+    if (Array.isArray(rest[`${p}visible_users`])) return rest;
+    return list.length ? { ...rest, [`${p}visible_users`]: list, [`${p}visible_mode`]: "only" } : rest;
+  };
+  const applyPatch = (o, patch) => {
+    const n = { ...o };
+    Object.entries(patch).forEach(([k, v]) => { if (v === undefined) delete n[k]; else n[k] = v; });
+    return n;
+  };
+  /** Editor-Bereich „Wer sieht es“ (+ „Wer darf bedienen“, wenn withControl); onChange(patch), undefined = Schlüssel entfernen */
+  const permEditor = (hass, obj, p, withControl, onChange) => {
+    const t = isDe(hass) ? PERM.de : PERM.en;
     const box = document.createElement("div");
-    box.className = "vis";
-    box.innerHTML = `<style>
-        .vis { margin: 10px 0 4px; }
-        .vis .vh { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
-        .vis .ban { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; }
-        .vis .ban.ok { background: rgba(76, 175, 80, 0.12); }
-        .vis .ban.lim { background: rgba(255, 152, 0, 0.13); }
-        .vis .ban ha-icon { --mdc-icon-size: 22px; }
-        .vis .ban.ok ha-icon { color: var(--success-color, #4caf50); }
-        .vis .ban.lim ha-icon { color: var(--warning-color, #ff9800); }
-        .vis .ban b { display: block; font-size: 14px; font-weight: 500; }
-        .vis .ban small { display: block; font-size: 12px; color: var(--secondary-text-color); }
-        .vis label { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; cursor: pointer; }
-        .vis input { width: 18px; height: 18px; accent-color: var(--primary-color); cursor: pointer; }
-      </style><div class="vh"></div><div class="ban"><ha-icon></ha-icon><div><b></b><small></small></div></div>`;
-    box.querySelector(".vh").textContent = label;
-    const de = isDe(hass);
-    const banner = (n, total) => {
-      const ban = box.querySelector(".ban");
-      const allOn = n === total;
-      ban.className = `ban ${allOn ? "ok" : "lim"}`;
-      ban.querySelector("ha-icon").setAttribute("icon", allOn ? "mdi:eye" : n ? "mdi:eye-check" : "mdi:eye-off");
-      ban.querySelector("b").textContent = allOn
-        ? (de ? "Aktuelle Sichtbarkeit: für alle" : "Current visibility: everyone")
-        : n ? (de ? `Eingeschränkt: ${n} von ${total} Personen` : `Limited: ${n} of ${total} people`)
-          : (de ? "Für niemanden sichtbar" : "Visible to nobody");
-      ban.querySelector("small").textContent = allOn
-        ? (de ? "Es ist keine Einschränkung festgelegt – Haken entfernen, um für jemanden auszublenden" : "No restriction set – uncheck people to hide it for them")
-        : (de ? "Nur angehakte Personen sehen es" : "Only checked people see it");
-    };
-    const boxes = people.map((p) => {
-      const row = document.createElement("label");
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = all || stored.includes(p.id);
-      cb.dataset.id = p.id;
-      const span = document.createElement("span");
-      span.textContent = p.name;
-      row.append(cb, span);
-      box.appendChild(row);
-      return cb;
-    });
+    box.className = "perm";
+    const st = { ...visList(obj, p), viewOnly: [...(obj?.view_only_users || [])] };
     const emit = () => {
-      const ids = boxes.filter((b) => b.checked).map((b) => b.dataset.id);
-      banner(ids.length, boxes.length);
-      onChange(ids.length === boxes.length ? undefined : ids.length ? ids : ["none"]);
+      const old = p === "waste_" ? "waste_users" : "users";
+      const patch = {
+        [old]: undefined,
+        [`${p}visible_users`]: st.users.length ? [...st.users] : undefined,
+        [`${p}visible_mode`]: st.users.length ? st.mode : undefined,
+      };
+      if (withControl) patch.view_only_users = st.viewOnly.length ? [...st.viewOnly] : undefined;
+      onChange(patch);
     };
-    boxes.forEach((b) => b.addEventListener("change", emit));
-    banner(boxes.filter((b) => b.checked).length, boxes.length);
+    const avatar = (u) => u.pic
+      ? `<img class="av" src="${esc(u.pic)}" alt="">`
+      : `<span class="av">${esc(u.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`;
+    const draw = (users) => {
+      const known = new Set(users.map((u) => u.id));
+      const extra = st.users.filter((id) => !known.has(id) && id !== "none").map((id) => ({ id, name: id, pic: null }));
+      const all = [...users, ...extra];
+      const sel = st.users.filter((id) => all.some((u) => u.id === id));
+      const n = !sel.length ? all.length : st.mode === "except" ? all.length - sel.length : sel.length;
+      const row = (u, checked, kind) => `<label class="u"><input type="checkbox" data-k="${kind}" data-id="${esc(u.id)}" ${checked ? "checked" : ""}>${avatar(u)}<span>${esc(u.name)}</span></label>`;
+      box.innerHTML = `<style>
+          .perm { margin: 6px 0; }
+          .perm .ph { font-weight: 500; font-size: 14px; margin: 12px 0 4px; }
+          .perm .sum { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; margin-bottom: 6px; font-size: 14px; }
+          .perm .sum.ok { background: rgba(76, 175, 80, 0.12); }
+          .perm .sum.lim { background: rgba(255, 152, 0, 0.13); }
+          .perm .sum ha-icon { --mdc-icon-size: 20px; }
+          .perm .sum.ok ha-icon { color: var(--success-color, #4caf50); }
+          .perm .sum.lim ha-icon { color: var(--warning-color, #ff9800); }
+          .perm .modes { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; font-size: 14px; }
+          .perm .modes label, .perm .u { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+          .perm .u { padding: 4px 0; font-size: 14px; }
+          .perm input { width: 18px; height: 18px; accent-color: var(--primary-color); cursor: pointer; margin: 0; }
+          .perm .av { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; display: inline-flex; align-items: center; justify-content: center;
+            background: var(--secondary-background-color, #333); color: var(--secondary-text-color); font-size: 11px; font-weight: 600; flex: 0 0 auto; }
+          .perm .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 2px; }
+          .perm .rolab { font-size: 13px; color: var(--secondary-text-color); margin: 2px 0; }
+        </style>
+        <div class="ph">${esc(t.see)}</div>
+        <div class="sum ${sel.length ? "lim" : "ok"}"><ha-icon icon="${sel.length ? "mdi:eye-check" : "mdi:eye"}"></ha-icon><span>${esc(sel.length ? t.sum(n, all.length) : `${t.all} – ${t.sum(all.length, all.length)}`)}</span></div>
+        ${sel.length ? `<div class="modes">
+          <label><input type="radio" name="m${p}" value="only" ${st.mode !== "except" ? "checked" : ""}>${esc(t.only)}</label>
+          <label><input type="radio" name="m${p}" value="except" ${st.mode === "except" ? "checked" : ""}>${esc(t.except)}</label></div>` : ""}
+        ${all.map((u) => row(u, st.users.includes(u.id), "v")).join("")}
+        <div class="hint">${esc(t.hint)}</div>
+        ${withControl ? `<div class="ph">${esc(t.control)}</div>
+          <div class="sum ${st.viewOnly.length ? "lim" : "ok"}"><ha-icon icon="${st.viewOnly.length ? "mdi:hand-back-left-off" : "mdi:gesture-tap"}"></ha-icon><span>${esc(st.viewOnly.length ? t.ro(st.viewOnly.length) : t.everyoneCtl)}</span></div>
+          <div class="rolab">${esc(t.roLabel)}</div>
+          ${all.map((u) => row(u, st.viewOnly.includes(u.id), "r")).join("")}
+          <div class="hint">${esc(t.hintCtl)}</div>` : ""}`;
+      box.querySelectorAll("input[type=checkbox]").forEach((cb) => cb.addEventListener("change", () => {
+        const list = cb.dataset.k === "v" ? st.users : st.viewOnly;
+        const id = cb.dataset.id;
+        const i = list.indexOf(id);
+        if (cb.checked && i < 0) list.push(id);
+        if (!cb.checked && i >= 0) list.splice(i, 1);
+        if (cb.dataset.k === "v") st.users = st.users.filter((x) => x !== "none");
+        emit();
+        draw(users);
+      }));
+      box.querySelectorAll("input[type=radio]").forEach((rb) => rb.addEventListener("change", () => { st.mode = rb.value; emit(); draw(users); }));
+    };
+    box.textContent = t.loading;
+    loadUsers(hass).then(draw);
     return box;
   };
+  /** aufklappbarer Abschnitt im Editor */
+  const section = (title, open = true) => {
+    const d = document.createElement("details");
+    d.className = "sec";
+    d.open = open;
+    d.innerHTML = `<summary></summary><div class="sb"></div>`;
+    d.querySelector("summary").textContent = title;
+    return d;
+  };
+  const SECTION_CSS = `
+    .sec { border: 1px solid var(--divider-color); border-radius: 12px; margin-bottom: 12px; }
+    .sec > summary { cursor: pointer; padding: 12px 14px; font-weight: 500; font-size: 15px; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .sec > summary::-webkit-details-marker { display: none; }
+    .sec > summary::after { content: "▾"; color: var(--secondary-text-color); }
+    .sec:not([open]) > summary::after { content: "▸"; }
+    .sec > .sb { padding: 0 14px 14px; }
+    .sub2 { font-weight: 500; font-size: 14px; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--divider-color); }
+  `;
 
   // Stil „Soft“: erhabener Look wie Cover Control & Schedule (Neumorphismus) statt Glas
   const SOFT_CSS = `
@@ -562,6 +648,7 @@
     .sec.waste .ic { width: 32px; height: 32px; border-radius: 0; background: none; box-shadow: none; }
     .sec.waste .ic ha-icon { --mdc-icon-size: 28px; filter: none; }
     .txt { min-width: 0; }
+    .sec.waste.dimmed { opacity: 0.45; }
     .sec.clock-only { justify-content: center; }
     .sec.empty { justify-content: center; color: var(--pz-muted); font-size: 14px; }
     .big .dt { font: inherit; color: inherit; }
@@ -759,7 +846,11 @@
       if (c.show_weather !== false || c.show_clock) parts.push(this._weatherHtml());
       // Im Karteneditor (Vorschau) den Müllteil immer zeigen, auch wenn er nur für andere Benutzer gilt
       const editing = this._isPreview();
-      if (editing ? c.show_waste !== false : wasteVisible(c, this._hass)) parts.push(this._wasteHtml());
+      if (editing ? c.show_waste !== false : wasteVisible(c, this._hass)) {
+        const hiddenForMe = editing && !visibleBy(c, "waste_", this._hass);
+        const w = this._wasteHtml();
+        parts.push(hiddenForMe ? w.replace('class="sec waste', `title="${esc((isDe(this._hass) ? PERM.de : PERM.en).hidden)}" class="sec waste dimmed`) : w);
+      }
       // Nichts sichtbar (z. B. Müll nur für andere Benutzer): Karte ausblenden, außer im Editor
       this.style.display = parts.length || editing ? "" : "none";
       if (!parts.length && editing) {
@@ -806,7 +897,7 @@
       match: "Erkennen an (Stichwörter, kommagetrennt)", name: "Anzeigename (optional)", icon: "Symbol", color: "Farbe",
       types: "Abfallarten", add: "Abfallart hinzufügen", reset: "Standard wiederherstellen",
       hint: "Die erste passende Zeile gilt. Groß-/Kleinschreibung egal.",
-      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben wie Cover Control & Schedule)"]], styles: [["prism_auto", "Automatischer Darkmode (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
+      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"]], styles: [["prism_auto", "Automatisch (folgt Home Assistant)"], ["prism", "Dunkel"], ["prism_light", "Hell"]],
     },
     en: {
       sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", clock_title: "Clock", clock_color: "Clock color (click the swatch or enter a hex value; seconds slightly darker)", clock_reset: "Use theme color", clock_night: "Follow night color (after sunset)", night_color: "Night color (click the swatch or enter a hex value)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
@@ -818,13 +909,16 @@
       match: "Match (keywords, comma separated)", name: "Display name (optional)", icon: "Icon", color: "Color",
       types: "Waste types", add: "Add waste type", reset: "Restore defaults",
       hint: "The first matching row wins. Case does not matter.",
-      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised, like Cover Control & Schedule)"]], styles: [["prism_auto", "Automatic dark mode (follows Home Assistant)"], ["prism", "Dark"], ["prism_light", "Light"]],
+      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"]], styles: [["prism_auto", "Automatic (follows Home Assistant)"], ["prism", "Dark"], ["prism_light", "Light"]],
     },
   };
 
   class GlassWindowCardEditor extends HTMLElement {
     setConfig(config) {
-      this._config = { ...DEFAULTS, ...config };
+      const migrated = migratePerm(config, "waste_");
+      this._config = { ...DEFAULTS, ...migrated };
+      // alte Schlüssel wurden umgestellt: einmal melden, damit „Speichern“ sie übernimmt
+      if (migrated !== config) queueMicrotask(() => this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true })));
       if (!Array.isArray(this._config.types) || !this._config.types.length) this._config.types = DEFAULT_TYPES.map((x) => ({ ...x }));
       this._render();
     }
@@ -833,50 +927,45 @@
       this._hass = hass;
       this.shadowRoot?.querySelectorAll("ha-form").forEach((f) => { f.hass = hass; });
       nightSync(this);
-      if (!this._users && hass?.user?.is_admin) {
-        this._users = [];
-        hass.callWS({ type: "config/auth/list" }).then((list) => {
-          this._users = list.filter((u) => !u.system_generated && u.is_active !== false).map((u) => ({ value: u.id, label: u.name }));
-          this._built = false;
-          this._render();
-        }).catch(() => {});
-      }
       if (!this._built) this._render();
     }
 
     get _l() { return isDe(this._hass) ? EL.de : EL.en; }
 
-    _mainSchema() {
-      const l = this._l;
-      const users = [...(this._users || [])];
-      (this._config.waste_users || []).forEach((id) => { if (!users.some((u) => u.value === id)) users.push({ value: id, label: id }); });
+    _weatherSchema() {
       return [
-        { type: "expandable", name: "", title: l.sec_weather, flatten: true, expanded: true, schema: [
-          { name: "show_clock", selector: { boolean: {} } },
-          { name: "clock_seconds", selector: { boolean: {} } },
-          { name: "show_weather", selector: { boolean: {} } },
-          { name: "weather_entity", selector: { entity: { domain: "weather" } } },
-          { name: "weather_name", selector: { text: {} } },
+        { name: "show_clock", selector: { boolean: {} } },
+        { name: "clock_seconds", selector: { boolean: {} } },
+        { name: "show_weather", selector: { boolean: {} } },
+        { name: "weather_entity", selector: { entity: { domain: "weather" } } },
+        { name: "weather_name", selector: { text: {} } },
+      ];
+    }
+
+    _wasteSchema() {
+      const l = this._l;
+      return [
+        { name: "show_waste", selector: { boolean: {} } },
+        { name: "entity", selector: { entity: { filter: [{ integration: "glass_cards" }, { integration: "waste_collection_schedule", domain: "sensor" }] } } },
+        { type: "grid", name: "", schema: [
+          { name: "days", selector: { number: { min: 1, max: 90, step: 1, mode: "box" } } },
+          { name: "count", selector: { number: { min: 0, max: 6, step: 1, mode: "box" } } },
         ] },
-        { type: "expandable", name: "", title: l.sec_waste, flatten: true, expanded: true, schema: [
-          { name: "show_waste", selector: { boolean: {} } },
-          { name: "entity", selector: { entity: { filter: [{ integration: "glass_cards" }, { integration: "waste_collection_schedule", domain: "sensor" }] } } },
-          { type: "grid", name: "", schema: [
-            { name: "days", selector: { number: { min: 1, max: 90, step: 1, mode: "box" } } },
-            { name: "count", selector: { number: { min: 0, max: 6, step: 1, mode: "box" } } },
-          ] },
-          { name: "show_date", selector: { boolean: {} } },
-          { name: "date_format", selector: { select: { mode: "dropdown", custom_value: true, options: DATE_FORMATS.map((f) => ({ value: f, label: f === "auto" ? l.date_auto : `${fmtDate("2026-12-14", f, this._hass?.locale?.language || "de")}  (${f})` })) } } },
-          { name: "more_position", selector: { select: { mode: "dropdown", options: l.pos.map(([value, label]) => ({ value, label })) } } },
-          { name: "more_names", selector: { boolean: {} } },
-        ] },
-        { type: "expandable", name: "", title: l.sec_look, flatten: true, schema: [
-          { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
-          { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
-          { type: "grid", name: "", schema: [
-            { name: "height", selector: { number: { min: 0, max: 300, step: 1, mode: "box" } } },
-            { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
-          ] },
+        { name: "show_date", selector: { boolean: {} } },
+        { name: "date_format", selector: { select: { mode: "dropdown", custom_value: true, options: DATE_FORMATS.map((f) => ({ value: f, label: f === "auto" ? l.date_auto : `${fmtDate("2026-12-14", f, this._hass?.locale?.language || "de")}  (${f})` })) } } },
+        { name: "more_position", selector: { select: { mode: "dropdown", options: l.pos.map(([value, label]) => ({ value, label })) } } },
+        { name: "more_names", selector: { boolean: {} } },
+      ];
+    }
+
+    _lookSchema() {
+      const l = this._l;
+      return [
+        { name: "look", selector: { select: { mode: "dropdown", options: l.looks.map(([value, label]) => ({ value, label })) } } },
+        { name: "card_style", selector: { select: { mode: "dropdown", options: l.styles.map(([value, label]) => ({ value, label })) } } },
+        { type: "grid", name: "", schema: [
+          { name: "height", selector: { number: { min: 0, max: 300, step: 1, mode: "box" } } },
+          { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } },
         ] },
       ];
     }
@@ -944,7 +1033,7 @@
       const types = this._config.types;
       // Formulare behalten, solange sich nur Werte ändern (sonst springt der Fokus beim Tippen)
       if (this._built && this._rows === types.length) {
-        this._main.data = this._config;
+        [this._fWeather, this._fWaste, this._fLook].forEach((f) => { f.data = this._config; });
         nightSync(this);
         if (this._nightMore) this._nightMore.data = this._config;
         this._syncClock();
@@ -968,18 +1057,28 @@
         button.ib { padding: 2px 6px; line-height: 0; }
         button.ib ha-icon { --mdc-icon-size: 18px; }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-        .nightbox { margin-top: 16px; border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; }
-      </style><div class="main"></div><div class="nightbox"><div class="head">${esc(l.colors_title)}</div><div class="nf"></div></div><div class="types"><div class="head">${esc(l.types)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
-      <div class="actions"><button class="add"><ha-icon icon="mdi:plus" style="--mdc-icon-size:18px"></ha-icon> ${esc(l.add)}</button><button class="reset">${esc(l.reset)}</button></div></div>`;
+        ${SECTION_CSS}
+      </style><div class="secs"></div>`;
+      const merge = (v) => this._update({ ...this._config, ...v });
+      const secW = section(l.sec_weather);
+      const secM = section(l.sec_waste);
+      const secL = section(l.sec_look);
+      root.querySelector(".secs").append(secW, secM, secL);
+      this._fWeather = this._form(this._weatherSchema(), this._config, merge);
+      secW.querySelector(".sb").append(this._fWeather);
+      this._fWaste = this._form(this._wasteSchema(), this._config, merge);
+      const typesBox = document.createElement("div");
+      typesBox.className = "types";
+      typesBox.innerHTML = `<div class="sub2">${esc(l.types)}</div><div class="hint">${esc(l.hint)}</div><div class="list"></div>
+        <div class="actions"><button class="add"><ha-icon icon="mdi:plus" style="--mdc-icon-size:18px"></ha-icon> ${esc(l.add)}</button><button class="reset">${esc(l.reset)}</button></div>`;
+      secM.querySelector(".sb").append(this._fWaste, permEditor(this._hass, this._config, "waste_", false, (patch) => this._update(applyPatch(this._config, patch))), typesBox);
+      this._fLook = this._form(this._lookSchema(), this._config, merge);
+      const colorsHead = document.createElement("div");
+      colorsHead.className = "sub2";
+      colorsHead.textContent = l.colors_title;
 
-      this._main = this._form(this._mainSchema(), this._config, (v) => this._update({ ...v, types: this._config.types }));
-      root.querySelector(".main").appendChild(this._main);
-      root.querySelector(".main").appendChild(usersEditor(l.waste_users, this._config.waste_users, this._hass, (u) => {
-        const { waste_users, ...rest } = this._config;
-        this._update(u ? { ...rest, waste_users: u } : rest);
-      }));
-      this._nightMore = this._form(this._nightMoreSchema(), this._config, (v) => this._update({ ...this._config, ...v }));
-      root.querySelector(".nf").append(buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb), [this._nightMore, this._clockBox(l)]));
+      this._nightMore = this._form(this._nightMoreSchema(), this._config, merge);
+      secL.querySelector(".sb").append(this._fLook, colorsHead, buildColorBox(this, l, (schema, cb) => this._form(schema, this._config, cb), [this._nightMore, this._clockBox(l)]));
       this._syncClock();
 
       const list = root.querySelector(".list");

@@ -39,7 +39,7 @@ Copy `custom_components/glass_cards` to `/config/custom_components/`, restart, t
 
 ## Styles: Glass and Soft
 
-Every card has a **Style** option (`look`): **Glass** (default – translucent with a light-catching rim) or **Soft** (raised, neumorphic look like [Cover Control & Schedule](https://github.com/davidniemanndn-lgtm/cover_control_schedule): separate raised buttons, grooves as dividers). Both styles share the same code, so every feature is always available in both. Light/dark mode is set separately (`card_style`).
+Every card has a **Style** option (`look`): **Glass** (default – translucent with a light-catching rim) or **Soft** (raised, neumorphic look: separate raised buttons, grooves as dividers). Both styles share the same code, so every feature is always available in both. Light/dark mode is set separately (`card_style`).
 
 <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/styles-glass-soft.png" alt="Glass (left) and Soft (right)" width="760">
 
@@ -76,7 +76,8 @@ show_weather: true
 weather_entity: weather.home
 show_waste: true
 entity: sensor.waste_next_pickup
-waste_users: []           # user IDs; empty = everyone
+waste_visible_users: []   # user IDs; empty = everyone (see "User permissions")
+waste_visible_mode: only  # only | except
 days: 14                  # window for the further pickups
 count: 3                  # number of further pickups
 more_position: below      # below | side
@@ -86,7 +87,7 @@ date_format: auto         # auto (HA language/region) or a pattern like DD.MM.YY
 night_mode: true          # tint after sunset
 night_color: "#ff8c00"       # pick it in the editor or paste a hex value
 night_icons: false        # keep the colorful icons at night
-card_style: prism_auto    # prism_auto (auto) | prism (dark) | prism_light (light)
+card_style: prism_auto    # prism_auto (automatic) | prism (dark) | prism_light (light)
 radius: 12
 height: 0                 # minimum height in px, 0 = auto
 types:
@@ -156,7 +157,9 @@ items:
   - name: Tools
     icon: mdi:tools
     navigation_path: /dashboard-tools/0
-    users: [<user id>]        # only visible for these users (editor: list of people, checked = sees it)
+    visible_users: [<user id>]  # see "User permissions"
+    visible_mode: only          # only | except
+    view_only_users: [<user id>]
 ```
 
 A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
@@ -203,6 +206,22 @@ In all editors the night color is a color swatch (opens a color picker) with its
 <img src="https://raw.githubusercontent.com/davidniemanndn-lgtm/glass_cards/main/docs/images/editor-colors.png" alt="Colors block in the card editor (German UI)" width="420">
 
 Every editor has a **Colors** block: an optional **day color** (otherwise the HA theme color is used), the **night color** after sunset, each with a color swatch and its hex value. The integration creates the entity `sensor.glass_cards_design` (attributes `day_mode`, `day_color`, `night_mode`, `night_color`). Switch on **Use central colors** in any Glass card and its color settings edit these central values instead of the card's own ones. The editor preview shows the new color right away; the central value changes when you **save** the card (Cancel discards it), and every card with the switch follows. Each change carries a timestamp, so an older card config never overwrites a newer central value. From automations you can use the service `glass_cards.set_night` (`day_mode`, `day_color`, `night_mode`, `night_color`).
+
+---
+
+## User permissions
+
+Glass Grid buttons, Glass Button and the waste part of Glass Window use the same permission model. In the card editor every area has the sections **Who can see it** and **Who can operate it**, with a checklist of Home Assistant users (system and service accounts are left out) and a summary such as *Visible to 2 of 5 users*. No selection = all users.
+
+| Area | Option | Key |
+| --- | --- | --- |
+| Who can see it | Everyone (default) | – |
+| | Only selected users | `visible_users` + `visible_mode: only` |
+| | Everyone except selected users | `visible_users` + `visible_mode: except` |
+| Who can operate it | Everyone who can see it (default) | – |
+| | Selected users view only | `view_only_users` |
+
+The waste part of Glass Window uses the prefix `waste_` (`waste_visible_users`, `waste_visible_mode`). *View only* keeps everything visible but blocks taps, toggles and detail dialogs. Admins always see everything in the editor preview (hidden parts are dimmed). Older keys (`users`, `waste_users`) are still read and converted when the card is saved in the editor.
 
 ---
 
