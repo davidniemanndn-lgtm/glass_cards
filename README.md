@@ -144,7 +144,7 @@ items:
   - name: Tools
     icon: mdi:tools
     navigation_path: /dashboard-tools/0
-    users: [<user id>]        # only visible for these users
+    users: [<user id>]        # only visible for these users (editor: list of people, checked = sees it)
 ```
 
 A button with an `entity` but without `navigation_path` opens the entity's more-info dialog.
