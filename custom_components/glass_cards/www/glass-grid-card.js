@@ -4,8 +4,10 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.43";
+  const VERSION = "2026.12.45";
   const CARD = "glass-grid-card";
+  // Einträge, die keine Buttons sind (Trenner, Platzhalter)
+  const NOT_BTN = ["spacer", "placeholder"];
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
   const toCss = (c) => (Array.isArray(c) ? `rgb(${c.join(",")})` : c);
@@ -604,10 +606,10 @@
     }
     @media (hover: hover) { .btn:hover { background: rgba(255, 255, 255, 0.05); box-shadow: inset -1px -1px 0 var(--pz-line), inset 0 0 0 1px rgba(255, 255, 255, 0.09); } }
     .btn:active { background: rgba(0, 0, 0, 0.18); }
-    .btn ha-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-text)); }
-    /* Messwert oben rechts (z. B. Leistung), dezent als Glas-Pille */
-    .btn .val { position: absolute; top: 7px; right: 8px; max-width: calc(100% - 16px); box-sizing: border-box;
-      padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 16px;
+    .btn ha-icon, .btn ha-state-icon { --mdc-icon-size: var(--pb-icon, 56px); color: var(--bi, var(--pz-text)); }
+    /* Messwert oben rechts (z. B. Leistung), als Glas-Pille */
+    .btn .val { position: absolute; top: 8px; right: 8px; max-width: calc(100% - 16px); box-sizing: border-box;
+      padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 17px;
       font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       color: var(--bt, var(--pz-text)); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); }
     ha-card.card.light .btn .val { background: rgba(15, 23, 42, 0.06); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10); }
@@ -615,6 +617,7 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     /* horizontaler Trenner über die ganze Breite */
     /* feine Lichtlinie, an den Enden ausgeblendet; mit Titel: Text mittig zwischen zwei Linien */
+    .ph { min-width: 0; pointer-events: none; }
     .spacer {
       grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
       min-height: 22px; padding: 0 4%;
@@ -652,6 +655,14 @@
       this._last = null;
       applyCentral(this, this._config, this._hass);
       this._render();
+    }
+
+    /** Symbol des Buttons; ohne eigenes (oder nur dem Platzhalter) das Symbol der Entität. */
+    _icon(it) {
+      const own = it.icon && !(it.icon === "mdi:gesture-tap-button" && it.entity) ? it.icon : "";
+      if (own) return `<ha-icon icon="${esc(own)}"></ha-icon>`;
+      if (it.entity && this._hass?.states?.[it.entity]) return `<ha-state-icon data-ent="${esc(it.entity)}"></ha-state-icon>`;
+      return it.icon ? `<ha-icon icon="${esc(it.icon)}"></ha-icon>` : "";
     }
 
     /** Kleiner Messwert oben rechts (Zustand mit Einheit, z. B. „25 W“). */
@@ -705,18 +716,25 @@
       });
       const body = items.map((it) => {
         const idx = c.items.indexOf(it);
+        if (it.type === "placeholder") {
+          // leerer Bereich in Buttongröße: kein Rahmen, kein Inhalt, nicht klickbar
+          const sp = spanOf(it);
+          return `<div class="ph" style="height:${h}px;${sp > 1 ? `grid-column:span ${sp};` : ""}"></div>`;
+        }
         if (it.type === "spacer") {
           return `<div class="spacer${it.title ? " titled" : ""}">${esc(it.title || "")}</div>`;
         }
         const col = colorFor(it, c, this._hass);
         const span = spanOf(it);
         const style = `height:${h}px;${span > 1 ? `grid-column:span ${span};` : ""}--pb-icon:${Math.max(16, Number(c.icon_size) || 56)}px;${col.blink ? `--blink:${col.blink}s;` : ""}${col.icon ? `--bi:${col.icon};` : ""}${col.text ? `--bt:${col.text};` : ""}`;
+        // ohne eigenen Namen: Name der Entität
+        const nm = it.name || (it.entity ? this._hass?.states?.[it.entity]?.attributes?.friendly_name : "") || "";
         const hid = !visible(it, this._hass);
         const ro = viewOnlyBy(it, this._hass);
-        return `<div class="btn${noBottom.has(it) ? " nb" : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${it.name || ""} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : it.name || "")}">
+        return `<div class="btn${noBottom.has(it) ? " nb" : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}">
             ${this._value(it)}
-            ${it.icon ? `<ha-icon icon="${esc(it.icon)}"></ha-icon>` : ""}
-            ${it.name ? `<div class="nm">${esc(it.name)}</div>` : ""}
+            ${this._icon(it)}
+            ${nm ? `<div class="nm">${esc(nm)}</div>` : ""}
           </div>`;
       }).join("");
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
@@ -727,6 +745,11 @@
         items.length ? `<div class="grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${body}</div>`
           : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
       }</ha-card>`;
+      // Symbol der Entität (wenn am Button keins gewählt ist)
+      this.shadowRoot.querySelectorAll("ha-state-icon[data-ent]").forEach((el) => {
+        el.hass = this._hass;
+        el.stateObj = this._hass.states[el.dataset.ent];
+      });
       if (c.look !== "soft") glassLight(this.shadowRoot.querySelector("ha-card"));
       // Tippen und Halten (ab 500 ms) unterscheiden
       this.shadowRoot.querySelectorAll(".btn").forEach((el) => {
@@ -806,8 +829,8 @@
       name: "Name", icon: "Symbol", navigation_path: "Ziel (Dashboard-Pfad oder https-Link)",
       entity: "Entität (optional: Farbe nach Zustand, z. B. Alarmanlage; ohne Ziel öffnet sie die Details)", span: "Breite (Spalten)", value_entity: "Messwert oben rechts (optional, z. B. Leistung in W oder Strom in A)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
-      items: "Buttons und Trenner", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen",
-      spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons und Trenner.",
+      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter",
+      spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
       look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
     en: {
@@ -816,8 +839,8 @@
       name: "Name", icon: "Icon", navigation_path: "Target (dashboard path or https link)",
       entity: "Entity (optional: color by state, e.g. alarm panel; without target it opens the details)", span: "Width (columns)", value_entity: "Value top right (optional, e.g. power in W or current in A)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
-      items: "Buttons and spacers", add: "Add button", add_spacer: "Add spacer",
-      spacer: "Spacer", hint: "Use the arrows to move buttons and spacers.",
+      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder",
+      spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
       look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
   };
@@ -860,6 +883,7 @@
 
     _itemSchema(it) {
       if (it.type === "spacer") return [{ name: "title", selector: { text: {} } }];
+      if (it.type === "placeholder") return [{ name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } }];
       return [
         { type: "grid", name: "", schema: [
           { name: "name", selector: { text: {} } },
@@ -883,8 +907,24 @@
       return f;
     }
 
+    /** Symbol in der Button-Liste: eigenes, sonst das der Entität, sonst Platzhalter. */
+    _pv(box, it) {
+      const pv = box.querySelector(".pv");
+      const own = it.icon && !(it.icon === "mdi:gesture-tap-button" && it.entity) ? it.icon : "";
+      const st = it.entity ? this._hass?.states?.[it.entity] : null;
+      if (!own && st) {
+        pv.innerHTML = "<ha-state-icon></ha-state-icon>";
+        const el = pv.firstChild;
+        el.hass = this._hass;
+        el.stateObj = st;
+      } else {
+        pv.innerHTML = `<ha-icon icon="${esc(own || "mdi:gesture-tap-button")}"></ha-icon>`;
+      }
+    }
+
     _label(it) {
-      return it.type === "spacer" ? `— ${this._l.spacer}${it.title ? `: ${it.title}` : ""} —` : (it.name || it.navigation_path || "…");
+      if (it.type === "placeholder") return `— ${this._l.placeholder} —`;
+      return it.type === "spacer" ? `— ${this._l.spacer}${it.title ? `: ${it.title}` : ""} —` : (it.name || (it.entity && this._hass?.states?.[it.entity]?.attributes?.friendly_name) || it.navigation_path || "…");
     }
 
     _render() {
@@ -909,7 +949,7 @@
         .it { border: 1px solid var(--divider-color); border-radius: 12px; margin-bottom: 8px; }
         .it.spacer { border-style: dashed; }
         .bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; }
-        .bar ha-icon.pv { --mdc-icon-size: 22px; }
+        .bar .pv { display: inline-flex; --mdc-icon-size: 22px; }
         .bar .sp { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .body { padding: 0 10px 10px; display: none; }
         .it.open .body { display: block; }
@@ -932,19 +972,20 @@
       const itemsBox = document.createElement("div");
       itemsBox.className = "items";
       itemsBox.innerHTML = `<div class="hint">${esc(l.hint)}</div><div class="list"></div>
-        <div class="actions"><button class="add">${esc(l.add)}</button><button class="add-sp">${esc(l.add_spacer)}</button></div>`;
+        <div class="actions"><button class="add">${esc(l.add)}</button><button class="add-sp">${esc(l.add_spacer)}</button><button class="add-ph">${esc(l.add_placeholder)}</button></div>`;
       secI.querySelector(".sb").append(itemsBox);
 
       const list = root.querySelector(".list");
       this._open = this._open ?? -1;
       this._forms = items.map((it, i) => {
         const box = document.createElement("div");
-        box.className = `it${it.type === "spacer" ? " spacer" : ""}${this._open === i ? " open" : ""}`;
-        box.innerHTML = `<div class="bar">${it.type === "spacer" ? '<ha-icon class="pv" icon="mdi:minus"></ha-icon>' : `<ha-icon class="pv" icon="${esc(it.icon || "mdi:gesture-tap-button")}"></ha-icon>`}
+        box.className = `it${it.type === "spacer" || it.type === "placeholder" ? " spacer" : ""}${this._open === i ? " open" : ""}`;
+        box.innerHTML = `<div class="bar">${it.type === "spacer" ? '<ha-icon class="pv" icon="mdi:minus"></ha-icon>' : it.type === "placeholder" ? '<ha-icon class="pv" icon="mdi:checkbox-blank-outline"></ha-icon>' : `<span class="pv"></span>`}
           <span class="sp">${esc(this._label(it))}</span>
           <button class="ib" data-a="up" ${i === 0 ? "disabled" : ""}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="ib" data-a="down" ${i === items.length - 1 ? "disabled" : ""}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
           <button class="ib" data-a="del"><ha-icon icon="mdi:delete-outline"></ha-icon></button></div><div class="body"></div>`;
+        if (!NOT_BTN.includes(it.type)) this._pv(box, it);
         box.querySelector(".bar").addEventListener("click", (e) => {
           if (e.target.closest("button")) return;
           this._open = this._open === i ? -1 : i;
@@ -955,19 +996,18 @@
           const v = withValue(this._hass, this._config.items[i]?.entity, v0);
           if (v !== v0) queueMicrotask(() => { f.data = v; });
           const next = this._config.items.map((x, j) => (j === i ? { ...v, type: it.type || "button" } : x));
-          const pv = box.querySelector(".pv");
-          if (it.type !== "spacer") pv.setAttribute("icon", v.icon || "mdi:gesture-tap-button");
+          if (!NOT_BTN.includes(it.type)) this._pv(box, v);
           box.querySelector(".sp").textContent = this._label({ ...v, type: it.type });
           this._update({ ...this._config, items: next });
         });
         box.querySelector(".body").appendChild(f);
-        if (it.type !== "spacer") {
+        if (!NOT_BTN.includes(it.type)) {
           box.querySelector(".body").appendChild(permEditor(this._hass, it, "", true, (patch) => {
             const next = this._config.items.map((x, j) => (j === i ? applyPatch(x, patch) : x));
             this._update({ ...this._config, items: next });
           }));
         }
-        if (it.type !== "spacer") {
+        if (!NOT_BTN.includes(it.type)) {
           box.querySelector(".body").appendChild(rulesEditor(l, it, this._hass, (rules) => {
             const next = this._config.items.map((x, j) => (j === i ? { ...x, state_colors: rules } : x));
             this._update({ ...this._config, items: next });
@@ -984,6 +1024,10 @@
       itemsBox.querySelector(".actions .add-sp").addEventListener("click", () => {
         this._built = false;
         this._update({ ...this._config, items: [...items, { type: "spacer" }] });
+      });
+      itemsBox.querySelector(".actions .add-ph").addEventListener("click", () => {
+        this._built = false;
+        this._update({ ...this._config, items: [...items, { type: "placeholder" }] });
       });
     }
 
