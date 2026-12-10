@@ -29,3 +29,6 @@ CONF_DAY_MODE = "day_mode"
 CONF_DAY_COLOR = "day_color"
 DEFAULT_DAY_MODE = False
 DEFAULT_DAY_COLOR = "#f4f4f5"
+
+# Wetter am Standort einer Person / eines Geräts (Open-Meteo)
+KIND_WEATHER = "weather"

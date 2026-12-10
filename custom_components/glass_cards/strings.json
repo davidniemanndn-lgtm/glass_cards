@@ -6,8 +6,15 @@
         "description": "What do you want to set up? The cards Glass Window, Glass Grid and Glass Button are available on all dashboards after any setup.",
         "menu_options": {
           "cards": "Cards only",
-          "waste": "Waste pickup source (for Glass Window)"
+          "waste": "Waste pickup source (for Glass Window)",
+          "weather": "Weather at the location of a person or device"
         }
+      },
+      "weather": {
+        "title": "Weather at location",
+        "description": "The weather entity follows the position of the person or device (GPS of the companion app). Data comes from Open-Meteo; only coordinates rounded to about 1 km are sent. Without a position the Home Assistant location is used.",
+        "data": { "source": "Person or device", "name": "Name (optional)" },
+        "data_description": { "name": "Empty = \"Weather <person name>\"." }
       },
       "cards": {
         "title": "Cards only",

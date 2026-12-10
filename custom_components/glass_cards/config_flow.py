@@ -16,6 +16,7 @@ from .const import (
     DOMAIN,
     KIND_CARDS,
     KIND_WASTE,
+    KIND_WEATHER,
 )
 
 
@@ -44,7 +45,7 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return config_entry.data.get(CONF_KIND) == KIND_WASTE
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE])
+        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER])
 
     async def async_step_import(self, import_data=None):
         """Karten-Eintrag automatisch anlegen (trägt die zentralen Einstellungen)."""
@@ -60,6 +61,25 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 title="Glass Cards – Karten" if german else "Glass Cards – cards", data={CONF_KIND: KIND_CARDS}
             )
         return self.async_show_form(step_id="cards")
+
+    async def async_step_weather(self, user_input=None):
+        """Wetter am Standort einer Person bzw. eines Geräts."""
+        if user_input is not None:
+            source = user_input[CONF_SOURCE]
+            await self.async_set_unique_id(f"weather_{source}")
+            self._abort_if_unique_id_configured()
+            state = self.hass.states.get(source)
+            german = (self.hass.config.language or "").startswith("de")
+            who = (state.attributes.get("friendly_name") if state else None) or source
+            title = (user_input.get("name") or "").strip() or (f"Wetter {who}" if german else f"Weather {who}")
+            return self.async_create_entry(title=title, data={CONF_KIND: KIND_WEATHER, CONF_SOURCE: source})
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_SOURCE): selector.EntitySelector(selector.EntitySelectorConfig(domain=["person", "device_tracker"])),
+                vol.Optional("name", default=""): selector.TextSelector(),
+            }
+        )
+        return self.async_show_form(step_id="weather", data_schema=schema)
 
     async def async_step_waste(self, user_input=None):
         if user_input is not None:

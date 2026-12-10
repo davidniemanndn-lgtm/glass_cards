@@ -6,8 +6,15 @@
         "description": "Was möchtest du einrichten? Die Karten Glass Window, Glass Grid und Glass Button stehen nach jeder Einrichtung in allen Dashboards bereit.",
         "menu_options": {
           "cards": "Nur die Karten",
-          "waste": "Müllabfuhr-Quelle (für Glass Window)"
+          "waste": "Müllabfuhr-Quelle (für Glass Window)",
+          "weather": "Wetter am Standort einer Person oder eines Geräts"
         }
+      },
+      "weather": {
+        "title": "Wetter am Standort",
+        "description": "Die Wetter-Entität folgt der Position der Person bzw. des Geräts (GPS der Companion-App). Die Daten kommen von Open-Meteo, dorthin gehen nur auf etwa 1 km gerundete Koordinaten. Ohne Position gilt der Standort von Home Assistant.",
+        "data": { "source": "Person oder Gerät", "name": "Name (optional)" },
+        "data_description": { "name": "Leer = „Wetter <Name der Person>“." }
       },
       "cards": {
         "title": "Nur die Karten",

@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.31";
+  const VERSION = "2026.12.32";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -170,6 +170,18 @@
     return { icon: FALLBACK.icon, color: colorOf(FALLBACK.color), name: type };
   };
 
+  /** Wetter-Entität: bei „Standort des Benutzers“ das Standort-Wetter seiner Person (Glass Cards), sonst die eingestellte */
+  const weatherIdFor = (c, hass) => {
+    if (c.weather_follow_user && hass?.states) {
+      const person = Object.entries(hass.states).find(([id, s]) => id.startsWith("person.") && s.attributes?.user_id === hass.user?.id);
+      if (person) {
+        const sources = [person[0], ...(person[1].attributes.device_trackers || [])];
+        const hit = Object.entries(hass.states).find(([, s]) => s.attributes?.glass_cards_weather && sources.includes(s.attributes.source));
+        if (hit) return hit[0];
+      }
+    }
+    return c.weather_entity;
+  };
   const wasteVisible = (c, hass) => c.show_waste !== false && visibleBy(c, "waste_", hass);
 
   // Glas-Look wie „Liquid Glass“: spiegelnder Verlaufsrand, Lichtreflex folgt Maus/Finger
@@ -733,7 +745,7 @@
       this._hass = hass;
       applyCentral(this, this._config, hass);
       const c = this._config || {};
-      const w = hass.states[c.weather_entity];
+      const w = hass.states[weatherIdFor(c, hass)];
       const s = hass.states[c.entity];
       const key = [w?.last_updated, s?.last_updated, centralDesign(hass)?.last_updated, hass.states["sun.sun"]?.state, hass.themes?.darkMode, hass.locale?.language, hass.user?.id, todayIso()].join("|");
       if (key !== this._last) { this._last = key; this._render(); }
@@ -783,7 +795,8 @@
       if (c.show_weather === false) return `<div class="sec weather clock-only">${clock}</div>`;
       const wrap = (inner, color, more) =>
         `<div class="sec weather${clock ? " has-clock" : ""}" style="--c:${color}">${clock}${clock ? '<div class="vsep"></div>' : ""}<div class="wbox"${more ? ` data-more="${esc(more)}"` : ""}>${inner}</div></div>`;
-      const st = this._hass.states[c.weather_entity];
+      const wid = weatherIdFor(c, this._hass);
+      const st = this._hass.states[wid];
       if (!st) {
         return wrap(`<div class="main"><div class="ic"><ha-icon icon="mdi:weather-cloudy-alert"></ha-icon></div>
           <div class="txt"><div class="big">${esc(c.weather_entity ? `${c.weather_entity}: ${t.unavailable}` : t.noentity)}</div></div></div>`, PALETTE.grey, "");
@@ -793,7 +806,7 @@
       const iconHtml = svg ? `<div class="wx">${svg}</div>` : `<div class="ic"><ha-icon icon="${icon}"></ha-icon></div>`;
       const a = st.attributes;
       const cond = this._hass.formatEntityState ? this._hass.formatEntityState(st) : st.state;
-      const name = c.weather_name || a.friendly_name || "";
+      const name = c.weather_name || a.location_name || a.friendly_name || "";
       const temp = a.temperature !== undefined && a.temperature !== null
         ? (this._hass.formatEntityAttributeValue ? this._hass.formatEntityAttributeValue(st, "temperature") : `${a.temperature} ${a.temperature_unit || "°C"}`)
         : "";
@@ -802,7 +815,7 @@
           <div class="main">${iconHtml}
             <div class="txt"><div class="big">${esc(cond)}</div>${name ? `<div class="sub">${esc(name)}</div>` : ""}</div></div>
           <div class="side"><div class="big">${esc(temp)}</div>${hum ? `<div class="sub"><ha-icon icon="mdi:water-percent"></ha-icon>${esc(hum)}</div>` : ""}</div>`,
-        color, c.weather_entity);
+        color, wid);
     }
 
     _wasteHtml() {
@@ -901,7 +914,7 @@
   const EL = {
     de: {
       sec_weather: "Uhr und Wetter", sec_night: "Nachtfarbe (bei Sonnenuntergang)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", night_mode: "Bei Sonnenuntergang einfärben", night_icons: "Symbole einfärben (Tag und Nacht)", clock_title: "Uhr", clock_color: "Uhrfarbe (Feld anklicken oder Hex-Wert eingeben; Sekunden etwas dunkler)", clock_reset: "Designfarbe verwenden", clock_night: "Nachtfarbe folgen (nach Sonnenuntergang in der Nachtfarbe)", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)", show_clock: "Uhr links neben dem Wetter anzeigen", clock_seconds: "Sekunden anzeigen", sec_waste: "Müllabfuhr", sec_look: "Darstellung",
-      show_weather: "Wetter anzeigen", weather_entity: "Wetter-Entität", weather_name: "Ortsname (optional, sonst Name der Entität)",
+      show_weather: "Wetter anzeigen", weather_follow_user: "Wetter am Standort des angemeldeten Benutzers (falls in Glass Cards eingerichtet)", weather_entity: "Wetter-Entität (bzw. Ersatz, wenn es für den Benutzer kein Standort-Wetter gibt)", weather_name: "Ortsname (optional, sonst Name der Entität)",
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr sichtbar für (Haken = sieht die Müllabfuhr)",
       days: "Zeitraum (Tage)", count: "Anzahl weitere Leerungen",
@@ -913,7 +926,7 @@
     },
     en: {
       sec_weather: "Clock and weather", sec_night: "Night color (after sunset)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", night_mode: "Tint after sunset", night_icons: "Tint icons (day and night)", clock_title: "Clock", clock_color: "Clock color (click the swatch or enter a hex value; seconds slightly darker)", clock_reset: "Use theme color", clock_night: "Follow night color (after sunset)", night_color: "Night color (click the swatch or enter a hex value)", show_clock: "Show clock left of the weather", clock_seconds: "Show seconds", sec_waste: "Waste pickup", sec_look: "Appearance",
-      show_weather: "Show weather", weather_entity: "Weather entity", weather_name: "Location name (optional, else entity name)",
+      show_weather: "Show weather", weather_follow_user: "Weather at the location of the signed-in user (if set up in Glass Cards)", weather_entity: "Weather entity (fallback if the user has no location weather)", weather_name: "Location name (optional, else entity name)",
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup visible for (checked = sees it)",
       days: "Window (days)", count: "Number of further pickups",
@@ -949,6 +962,7 @@
         { name: "show_clock", selector: { boolean: {} } },
         { name: "clock_seconds", selector: { boolean: {} } },
         { name: "show_weather", selector: { boolean: {} } },
+        { name: "weather_follow_user", selector: { boolean: {} } },
         { name: "weather_entity", selector: { entity: { domain: "weather" } } },
         { name: "weather_name", selector: { text: {} } },
       ];

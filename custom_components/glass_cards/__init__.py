@@ -32,6 +32,7 @@ from .const import (
     DOMAIN,
     JS_FILES,
     KIND_CARDS,
+    KIND_WEATHER,
     SIGNAL_DESIGN,
     URL_BASE,
 )
@@ -100,10 +101,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _platforms(entry: ConfigEntry) -> list[str]:
+    return ["weather"] if entry.data.get(CONF_KIND) == KIND_WEATHER else PLATFORMS
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_KIND) != KIND_CARDS:
         entry.async_on_unload(entry.add_update_listener(_async_options_updated))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     return True
 
 
@@ -112,4 +117,4 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    return await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
