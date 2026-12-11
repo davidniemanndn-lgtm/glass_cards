@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.52";
+  const VERSION = "2026.12.53";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -40,8 +40,8 @@
     if (!hass || !hass.states[entity]) return;
     const de = isDe(hass);
     const T = de
-      ? { talk: "Sprechen", talk_on: "Beenden", sound: "Ton", siren: "Sirene", siren_arm: "Nochmal tippen, um die Sirene auszulösen", siren_off: "Sirene aus", light: "Licht", reply: "Antwort", full: "Vollbild", more: "Details", close: "Schließen", talk_https: "Sprechen geht nur über eine sichere Verbindung (https://, z. B. über deine externe Adresse oder die App).", talk_na: "Gegensprechen ist erst möglich, wenn das Livebild läuft." }
-      : { talk: "Talk", talk_on: "Stop", sound: "Sound", siren: "Siren", siren_arm: "Tap again to sound the siren", siren_off: "Siren off", light: "Light", reply: "Reply", full: "Full screen", more: "Details", close: "Close", talk_https: "Talking needs a secure connection (https://, e.g. your external address or the app).", talk_na: "Talking works once the live image is running." };
+      ? { talk: "Sprechen", talk_on: "Beenden", sound: "Ton", siren: "Sirene", siren_arm: "Nochmal tippen, um die Sirene auszulösen", siren_off: "Sirene aus", siren_running: "Sirene läuft (höchstens 15 s) – zum Ausschalten tippen", light: "Licht", reply: "Antwort", full: "Vollbild", more: "Details", close: "Schließen", talk_https: "Sprechen geht nur über eine sichere Verbindung (https://, z. B. über deine externe Adresse oder die App).", talk_na: "Gegensprechen ist erst möglich, wenn das Livebild läuft." }
+      : { talk: "Talk", talk_on: "Stop", sound: "Sound", siren: "Siren", siren_arm: "Tap again to sound the siren", siren_off: "Siren off", siren_running: "Siren sounding (15 s max) – tap to stop", light: "Light", reply: "Reply", full: "Full screen", more: "Details", close: "Close", talk_https: "Talking needs a secure connection (https://, e.g. your external address or the app).", talk_na: "Talking works once the live image is running." };
     const root = document.querySelector("home-assistant")?.shadowRoot || document.body;
     root.querySelector(".gc-campop")?.remove();
     const dev = hass.entities?.[entity]?.device_id;
@@ -118,11 +118,36 @@
     }).catch(() => {});
     // Sirene: erst scharf machen, dann auslösen
     (off("siren") ? [] : pick("siren")).forEach((id) => {
-      let armed = 0;
+      // Reolink & Co. melden keinen Zustand ("unbekannt"): Ein/Aus deshalb selbst merken, Dauer begrenzen
+      let armed = 0, sounding = false, stopT = null;
+      const DUR = 15;
+      const setOn = (el, on) => {
+        sounding = on;
+        el.dataset.local = "1";
+        el.classList.toggle("on", on);
+        el.querySelector(".cl").textContent = on ? T.siren_off : T.siren;
+        el.title = on ? T.siren_off : T.siren;
+        el.querySelector("ha-icon").setAttribute("icon", on ? "mdi:alarm-light-off" : "mdi:alarm-light");
+      };
       btn(id, "mdi:alarm-light", T.siren, (el) => {
         const h = getHass();
-        if (h?.states[id]?.state === "on") { h.callService("siren", "turn_off", { entity_id: id }); say(""); return; }
-        if (Date.now() - armed < 4000) { h?.callService("siren", "turn_on", { entity_id: id }); armed = 0; say(""); return; }
+        if (sounding || h?.states[id]?.state === "on") {
+          h?.callService("siren", "turn_off", { entity_id: id });
+          clearTimeout(stopT);
+          setOn(el, false);
+          say("");
+          return;
+        }
+        if (Date.now() - armed < 4000) {
+          const sup = Number(h?.states[id]?.attributes?.supported_features) || 0;
+          h?.callService("siren", "turn_on", { entity_id: id, ...(sup & 16 ? { duration: DUR } : {}) });
+          armed = 0;
+          setOn(el, true);
+          say(T.siren_running);
+          clearTimeout(stopT);
+          stopT = setTimeout(() => { setOn(el, false); say(""); }, DUR * 1000);
+          return;
+        }
         armed = Date.now();
         say(T.siren_arm);
         setTimeout(() => { if (armed && Date.now() - armed >= 4000) say(""); }, 4100);
@@ -168,7 +193,7 @@
       if (s.hass !== h) s.hass = h;
       bar.querySelectorAll(".cb").forEach((b) => {
         const id = b.dataset.k;
-        if (id.includes(".")) b.classList.toggle("on", h.states[id]?.state === "on");
+        if (id.includes(".") && !b.dataset.local) b.classList.toggle("on", h.states[id]?.state === "on");
       });
     };
     const iv = setInterval(tick, 1000);
