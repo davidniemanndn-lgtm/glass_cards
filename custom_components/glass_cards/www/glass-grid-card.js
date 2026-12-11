@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.49";
+  const VERSION = "2026.12.50";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -58,14 +58,16 @@
       .gc-campop .x { width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.08); color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; }
       .gc-campop .vid { position: relative; background: #000; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; overflow: hidden; }
       .gc-campop .vid ha-camera-stream { width: 100%; }
-      .gc-campop .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 18px; padding: 16px 14px 10px; }
-      .gc-campop .cb { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-size: 12px; min-width: 60px; padding: 0; }
-      .gc-campop .ci { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #38bdf8; border: 1px solid rgba(56,189,248,0.55); background: radial-gradient(circle, rgba(56,189,248,0.14), rgba(56,189,248,0.04)); box-shadow: 0 0 14px rgba(56,189,248,0.25); --mdc-icon-size: 24px; transition: background .2s, color .2s; }
+      .gc-campop .bar { display: flex; flex-wrap: nowrap; justify-content: space-evenly; gap: 4px; padding: 14px 8px 14px; }
+      .gc-campop .cb { flex: 1 1 0; min-width: 0; max-width: 84px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-size: clamp(10px, 2.8vw, 12px); padding: 0; }
+      .gc-campop .cl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .gc-campop .ci { width: clamp(38px, 11vw, 52px); height: clamp(38px, 11vw, 52px); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #38bdf8; border: 1px solid rgba(56,189,248,0.55); background: radial-gradient(circle, rgba(56,189,248,0.14), rgba(56,189,248,0.04)); box-shadow: 0 0 14px rgba(56,189,248,0.25); --mdc-icon-size: clamp(18px, 5.4vw, 24px); transition: background .2s, color .2s; }
       .gc-campop .cb.on .ci { background: #38bdf8; color: #0b1220; }
       .gc-campop .cb.warn .ci { color: #ef4444; border-color: rgba(239,68,68,0.7); box-shadow: 0 0 16px rgba(239,68,68,0.45); }
       .gc-campop .cb.warn.on .ci { background: #ef4444; color: #fff; }
       .gc-campop .cb.off { opacity: 0.45; }
-      .gc-campop .msg { min-height: 18px; padding: 0 18px 14px; text-align: center; font-size: 12px; color: #cbd5e1; }
+      .gc-campop .msg { padding: 0 18px 14px; text-align: center; font-size: 12px; color: #cbd5e1; }
+      .gc-campop .msg:empty, .gc-campop .menu[hidden] { display: none; }
       .gc-campop .menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 14px 14px; }
       .gc-campop .menu button { border-radius: 14px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: inherit; padding: 7px 12px; cursor: pointer; font: inherit; font-size: 13px; }
     </style><div class="pn"><div class="hd"><span class="tt"></span><button class="x" title="${esc(T.close)}"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="vid"></div><div class="bar"></div><div class="menu" hidden></div><div class="msg"></div></div>`;
