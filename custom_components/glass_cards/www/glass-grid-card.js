@@ -103,16 +103,8 @@
         if (talking && s.muted) { s.muted = false; sound.classList.add("on"); sound.querySelector("ha-icon").setAttribute("icon", "mdi:volume-high"); }
         say("");
       }, window.isSecureContext ? "" : "off");
-      bar.insertBefore(b, bar.firstChild);
+      bar.insertBefore(b, talkAt);
     }).catch(() => {});
-    // Ton an/aus
-    const sound = btn("sound", "mdi:volume-off", T.sound, (el) => {
-      s.muted = !s.muted;
-      el.classList.toggle("on", !s.muted);
-      el.querySelector("ha-icon").setAttribute("icon", s.muted ? "mdi:volume-off" : "mdi:volume-high");
-    });
-    // Licht / Flutlicht der Kamera
-    pick("light").forEach((id) => btn(id, "mdi:light-flood-down", T.light, () => getHass()?.callService("light", "toggle", { entity_id: id })));
     // Sirene: erst scharf machen, dann auslösen
     pick("siren").forEach((id) => {
       let armed = 0;
@@ -125,6 +117,18 @@
         setTimeout(() => { if (armed && Date.now() - armed >= 4000) say(""); }, 4100);
       }, "warn");
     });
+    // Platz fuer "Sprechen" (kommt asynchron, steht hinter Ton und Licht); die Sirene steht vorne
+    const talkAt = document.createElement("span");
+    talkAt.hidden = true;
+    // Ton an/aus
+    const sound = btn("sound", "mdi:volume-off", T.sound, (el) => {
+      s.muted = !s.muted;
+      el.classList.toggle("on", !s.muted);
+      el.querySelector("ha-icon").setAttribute("icon", s.muted ? "mdi:volume-off" : "mdi:volume-high");
+    });
+    // Licht / Flutlicht der Kamera
+    pick("light").forEach((id) => btn(id, "mdi:light-flood-down", T.light, () => getHass()?.callService("light", "toggle", { entity_id: id })));
+    bar.appendChild(talkAt);
     // Schnellantwort (Auswahl mit vorbereiteten Nachrichten)
     pick("select").forEach((id) => {
       const opts = hass.states[id]?.attributes?.options || [];
