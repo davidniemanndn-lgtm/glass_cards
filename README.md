@@ -248,6 +248,25 @@ Per button:
 
 Glass Grid additionally has `span` (width in columns), placeholders and spacers; a spacer can be a **category** with text and icon (`spacer_style: left`) and has `space_above` / `space_below` (px). Two more entry types: **clock · weather · waste** (`type: window`, the Glass Window content without its own frame) and **section** (`type: group` with its own `value_position`, `columns`, `items` …) to mix button types in one card.
 
+### Embedding other cards
+
+Any Home Assistant card (camera stream, thermostat, cards from other integrations) can sit inside a Glass Grid with **Embed card**. Pick the card type and set it up in the regular Home Assistant card editor (code view for cards without one). Options:
+
+- **Size**: full width (default) or **like a button** – the card then fills one tile (with *Width* in columns), cropped to the centre.
+- **Keep the card's own frame**: off by default, so the card blends into the tile card.
+
+```yaml
+- type: card
+  card_size: button
+  span: 1
+  card:
+    type: picture-entity
+    entity: camera.front_door
+    camera_view: live
+    show_name: false
+    show_state: false
+```
+
 ## Glass Button
 
 A single button as its own card, built on Glass Grid (same look, night color and alarm colors). The width is set in the card editor's *Layout* tab (default 6 of 12 columns, at least 3 so icon and name still fit).
