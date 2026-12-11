@@ -254,6 +254,7 @@ Any Home Assistant card (camera stream, thermostat, cards from other integration
 
 - **Size**: full width (default) or **like a button** – the card then fills one tile (with *Width* in columns), cropped to the centre.
 - **Keep the card's own frame**: off by default, so the card blends into the tile card.
+- **Cameras** (picture card with a camera): choose *Live stream* or *Still image*, and on tap either a *pop-up with the live image* or *go to a dashboard*.
 
 ```yaml
 - type: card
