@@ -23,7 +23,7 @@
   // Editor: Standardwerte der Karte sichtbar machen (leere Auswahl = Standard)
   const cardShow = (c) => ({ ...c, look: c.look || "glass", icon_style: c.icon_style || "standard", value_position: c.value_position || "top", align: c.align || "center", card_style: c.card_style || "auto" });
   const withShow = (d) => ({ ...d, show_name: !d.hide_name, show_value: !d.hide_value, show_frost: !d.frost_hide, show_mold: !d.mold_hide,
-    ...(d.type === "spacer" ? { spacer_style: d.spacer_style || "center" } : ["placeholder", "window", "group"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single", room_type: d.room_type || "living" }) });
+    ...(d.type === "spacer" ? { spacer_style: d.spacer_style || "center" } : d.type === "card" ? { card_size: d.card_size || "full" } : ["placeholder", "window", "group"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single", room_type: d.room_type || "living" }) });
   const fromShow = (v) => {
     const { show_name, show_value, show_frost, show_mold, ...rest } = v;
     if (show_value !== undefined) rest.hide_value = !show_value;
@@ -948,6 +948,10 @@
     .win { grid-column: 1 / -1; min-width: 0; }
     .win > * { display: block; }
     /* eingebettete fremde Karte: ohne eigenen Rahmen, außer card_frame */
+    /* eingebettete Karte in Buttongröße: Inhalt füllt die Kachel (Mitte, Rest abgeschnitten) */
+    .win.bsz { grid-column: auto; position: relative; overflow: hidden; border-radius: 12px; min-width: 0; }
+    .soft .win.bsz { border-radius: 16px; }
+    .win.bsz > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max(100%, calc(var(--bsz-h) * 16 / 9)); }
     .win.emb:not(.framed) { --ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0; --ha-card-border-color: transparent; }
     /* Bereich: eingebettete Kachelkarte ohne eigenen Rahmen */
     ha-card.card.embedded { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; overflow: visible; }
@@ -1178,7 +1182,7 @@
       let row = [];
       let pos = 0;
       items.forEach((it) => {
-        if (it.type === "spacer" || it.type === "window" || it.type === "group" || it.type === "card") {
+        if (it.type === "spacer" || it.type === "window" || it.type === "group" || (it.type === "card" && it.card_size !== "button")) {
           row.forEach((b) => noBottom.add(b));
           row = [];
           pos = 0;
@@ -1193,7 +1197,13 @@
         const idx = c.items.indexOf(it);
         if (it.type === "window") return `<div class="win" data-w="${idx}"></div>`;
         if (it.type === "group") return `<div class="win" data-g="${idx}"></div>`;
-        if (it.type === "card") return `<div class="win emb${it.card_frame ? " framed" : ""}" data-c="${idx}"></div>`;
+        if (it.type === "card") {
+          if (it.card_size === "button") {
+            const sp = spanOf(it);
+            return `<div class="win emb bsz${it.card_frame ? " framed" : ""}" data-c="${idx}" style="height:${h}px;--bsz-h:${h}px;${sp > 1 ? `grid-column:span ${sp};` : ""}"></div>`;
+          }
+          return `<div class="win emb${it.card_frame ? " framed" : ""}" data-c="${idx}"></div>`;
+        }
         if (it.type === "placeholder") {
           // leerer Bereich in Buttongröße: kein Rahmen, kein Inhalt, nicht klickbar
           const sp = spanOf(it);
@@ -1402,7 +1412,7 @@
       graph_ranges: [["1", "1 Stunde"], ["6", "6 Stunden"], ["12", "12 Stunden"], ["24", "1 Tag"], ["48", "2 Tage"], ["168", "1 Woche"], ["720", "1 Monat"]],
       graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von", gauge_max: "Füllstand bis", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (°C)", mold_above: "Schimmel-Warnung ab (%)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
-      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.",
+      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)",
       spacer_style: "Darstellung des Trenners", space_above: "Abstand oben (px, negativ = näher)", space_below: "Abstand unten (px, negativ = näher)", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
       look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
@@ -1419,7 +1429,7 @@
       graph_ranges: [["1", "1 hour"], ["6", "6 hours"], ["12", "12 hours"], ["24", "1 day"], ["48", "2 days"], ["168", "1 week"], ["720", "1 month"]],
       graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from", gauge_max: "Gauge to", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
-      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.",
+      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)",
       spacer_style: "Spacer style", space_above: "Space above (px, negative = closer)", space_below: "Space below (px, negative = closer)", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
       look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
@@ -1478,7 +1488,12 @@
         ] },
       ];
       if (it.type === "window") return [];
-      if (it.type === "card") return [{ name: "card_frame", selector: { boolean: {} } }];
+      if (it.type === "card") {
+        const sc = [{ name: "card_size", selector: { select: { mode: "dropdown", options: this._l.card_sizes.map(([value, label]) => ({ value, label })) } } }];
+        if (it.card_size === "button") sc.push({ name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } });
+        sc.push({ name: "card_frame", selector: { boolean: {} } });
+        return sc;
+      }
       if (it.type === "group") return [{ name: "group_title", selector: { text: {} } }];
       if (it.type === "placeholder") return [{ name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } }];
       return buttonSchema(it, this._hass, this._l, Math.max(1, Math.min(8, Number(this._config.columns) || 2)), this._config.value_position);
@@ -1599,6 +1614,36 @@
         box.querySelector(".body").appendChild(f);
         if (it.type === "card") {
           // Konfiguration der eingebetteten Karte als YAML (wie im HA-Karteneditor)
+          const setCard = (card) => {
+            const next = this._config.items.map((x, j) => (j === i ? { ...x, card } : x));
+            this._update({ ...this._config, items: next });
+          };
+          // Kartentyp wählen (bekannte Typen; andere bleiben über YAML möglich)
+          const cur = String(it.card?.type || "picture-entity");
+          const known = this._l.card_types.map(([v]) => v);
+          const tf = this._form([{ name: "card_type", selector: { select: { mode: "dropdown", options: [...this._l.card_types.map(([value, label]) => ({ value, label })), ...(known.includes(cur) ? [] : [{ value: cur, label: `${cur.replace("custom:", "")} – ${this._l.card_other}` }])] } } }],
+            { card_type: cur }, (v) => {
+              if (!v.card_type || v.card_type === cur) return;
+              const keep = it.card?.entity ? { entity: it.card.entity } : {};
+              const base = v.card_type === "picture-entity" ? { camera_view: "live", show_name: false, show_state: false } : {};
+              this._open = i; this._built = false;
+              setCard({ type: v.card_type, ...keep, ...base });
+            });
+          box.querySelector(".body").prepend(tf);
+          if (customElements.get("hui-card-element-editor")) {
+            // derselbe Editor wie beim Bearbeiten einer HA-Karte (mit Code-Ansicht, falls die Karte keinen hat)
+            const ce = document.createElement("hui-card-element-editor");
+            ce.hass = this._hass;
+            ce.lovelace = this.lovelace || { config: { views: [] }, editMode: true };
+            ce.value = it.card || { type: "picture-entity", entity: "", camera_view: "live" };
+            ce.addEventListener("config-changed", (e) => {
+              e.stopPropagation();
+              const cfgC = e.detail?.config;
+              if (!cfgC || typeof cfgC !== "object" || e.detail.error) return;
+              setCard(cfgC);
+            });
+            box.querySelector(".body").appendChild(ce);
+          } else {
           const hint = document.createElement("div");
           hint.className = "hint";
           hint.textContent = this._l.card_hint;
@@ -1612,6 +1657,7 @@
             this._update({ ...this._config, items: next });
           });
           box.querySelector(".body").append(hint, ye);
+          }
         }
         if (it.type === "group") {
           // Bereich: eigener Editor einer Kachelkarte (Button-Typ, Buttons usw.)
