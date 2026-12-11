@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.48";
+  const VERSION = "2026.12.49";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -1461,7 +1461,17 @@
         }
         if (this._hass) w.hass = this._hass;
         slot.appendChild(w);
-        if (it.cam_popup === "glass" && it.card?.entity) slot.onclick = (e) => { e.stopPropagation(); camPopup(() => this._hass, it.card.entity, it.cam_hide || []); };
+        if (it.cam_popup === "glass" && it.card?.entity) {
+          // Tippen: am Handy unterdrückt der HA-Aktions-Handler den Klick, daher auch auf sein "action"-Ereignis hören
+          const open = (e) => {
+            e.stopPropagation();
+            if (Date.now() - (slot._camT || 0) < 600) return;
+            slot._camT = Date.now();
+            camPopup(() => this._hass, it.card.entity, it.cam_hide || []);
+          };
+          slot.onclick = open;
+          if (!slot._camA) { slot._camA = true; slot.addEventListener("action", (e) => { if (!e.detail || e.detail.action === "tap") open(e); }); }
+        }
       });
       // Symbol der Entität (wenn am Button keins gewählt ist)
       this.shadowRoot.querySelectorAll("ha-state-icon[data-ent]").forEach((el) => {
