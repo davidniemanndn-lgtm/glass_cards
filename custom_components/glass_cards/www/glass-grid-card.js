@@ -23,14 +23,155 @@
   // Editor: Standardwerte der Karte sichtbar machen (leere Auswahl = Standard)
   const cardShow = (c) => ({ ...c, look: c.look || "glass", icon_style: c.icon_style || "standard", value_position: c.value_position || "top", align: c.align || "center", card_style: c.card_style || "auto" });
   const withShow = (d) => ({ ...d, show_name: !d.hide_name, show_value: !d.hide_value, show_frost: !d.frost_hide, show_mold: !d.mold_hide,
-    ...(d.type === "spacer" ? { spacer_style: d.spacer_style || "center" } : d.type === "card" ? { card_size: d.card_size || "full", ...(isCam(d.card) ? camFields(d.card) : {}) } : ["placeholder", "window", "group"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single", room_type: d.room_type || "living" }) });
+    ...(d.type === "spacer" ? { spacer_style: d.spacer_style || "center" } : d.type === "card" ? { card_size: d.card_size || "full", ...(isCam(d.card) ? camFields(d.card, d) : {}) } : ["placeholder", "window", "group"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single", room_type: d.room_type || "living" }) });
   // eingebettete Kamera (picture-entity / picture-glance mit Kamera): Livestream oder Standbild, Pop-up oder Sprung
   const isCam = (card) => !!card && ["picture-entity", "picture-glance"].includes(card.type) && (String(card.entity || "").startsWith("camera.") || !!card.camera_image);
-  const camFields = (card) => ({ cam_view: card.camera_view === "live" ? "live" : "still", cam_tap: card.tap_action?.action === "navigate" ? "navigate" : "popup", cam_path: card.tap_action?.navigation_path || "" });
+  const camFields = (card, it) => ({ cam_view: card.camera_view === "live" ? "live" : "still", cam_tap: it?.cam_popup === "glass" ? "glass" : card.tap_action?.action === "navigate" ? "navigate" : "popup", cam_path: card.tap_action?.navigation_path || "" });
   const applyCam = (card, v) => {
     const out = { ...card, camera_view: v.cam_view === "live" ? "live" : "auto" };
-    out.tap_action = v.cam_tap === "navigate" ? { action: "navigate", navigation_path: v.cam_path || "" } : { action: "more-info" };
+    out.tap_action = v.cam_tap === "navigate" ? { action: "navigate", navigation_path: v.cam_path || "" } : v.cam_tap === "glass" ? { action: "none" } : { action: "more-info" };
     return out;
+  };
+
+  /* Glass-Pop-up für Kameras: Livebild plus Knöpfe der Kamera (Sprechen, Ton, Sirene, Licht, Schnellantwort) */
+  const camPopup = (getHass, entity) => {
+    const hass = getHass();
+    if (!hass || !hass.states[entity]) return;
+    const de = isDe(hass);
+    const T = de
+      ? { talk: "Sprechen", talk_on: "Beenden", sound: "Ton", siren: "Sirene", siren_arm: "Nochmal tippen, um die Sirene auszulösen", siren_off: "Sirene aus", light: "Licht", reply: "Antwort", full: "Vollbild", more: "Details", close: "Schließen", talk_https: "Sprechen geht nur über eine sichere Verbindung (https://, z. B. über deine externe Adresse oder die App).", talk_na: "Gegensprechen ist erst möglich, wenn das Livebild läuft." }
+      : { talk: "Talk", talk_on: "Stop", sound: "Sound", siren: "Siren", siren_arm: "Tap again to sound the siren", siren_off: "Siren off", light: "Light", reply: "Reply", full: "Full screen", more: "Details", close: "Close", talk_https: "Talking needs a secure connection (https://, e.g. your external address or the app).", talk_na: "Talking works once the live image is running." };
+    const root = document.querySelector("home-assistant")?.shadowRoot || document.body;
+    root.querySelector(".gc-campop")?.remove();
+    const dev = hass.entities?.[entity]?.device_id;
+    const sib = dev ? Object.values(hass.entities).filter((e) => e.device_id === dev && !e.hidden && !e.entity_category && e.entity_id !== entity).map((e) => e.entity_id) : [];
+    const pick = (dom) => sib.filter((id) => id.startsWith(`${dom}.`));
+    const st0 = hass.states[entity];
+    const ov = document.createElement("div");
+    ov.className = "gc-campop";
+    ov.innerHTML = `<style>
+      .gc-campop { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
+      .gc-campop .pn { width: min(760px, 96vw); max-height: 96vh; overflow: auto; border-radius: 20px; background: rgba(28,30,34,0.78); -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 20px 60px rgba(0,0,0,0.55); color: #f1f5f9; }
+      .gc-campop .hd { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px 18px; }
+      .gc-campop .tt { flex: 1; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .gc-campop .x { width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.08); color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+      .gc-campop .vid { position: relative; background: #000; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+      .gc-campop .vid ha-camera-stream { width: 100%; }
+      .gc-campop .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 18px; padding: 16px 14px 10px; }
+      .gc-campop .cb { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-size: 12px; min-width: 60px; padding: 0; }
+      .gc-campop .ci { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #38bdf8; border: 1px solid rgba(56,189,248,0.55); background: radial-gradient(circle, rgba(56,189,248,0.14), rgba(56,189,248,0.04)); box-shadow: 0 0 14px rgba(56,189,248,0.25); --mdc-icon-size: 24px; transition: background .2s, color .2s; }
+      .gc-campop .cb.on .ci { background: #38bdf8; color: #0b1220; }
+      .gc-campop .cb.warn .ci { color: #ef4444; border-color: rgba(239,68,68,0.7); box-shadow: 0 0 16px rgba(239,68,68,0.45); }
+      .gc-campop .cb.warn.on .ci { background: #ef4444; color: #fff; }
+      .gc-campop .cb.off { opacity: 0.45; }
+      .gc-campop .msg { min-height: 18px; padding: 0 18px 14px; text-align: center; font-size: 12px; color: #cbd5e1; }
+      .gc-campop .menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 14px 14px; }
+      .gc-campop .menu button { border-radius: 14px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: inherit; padding: 7px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+    </style><div class="pn"><div class="hd"><span class="tt"></span><button class="x" title="${esc(T.close)}"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="vid"></div><div class="bar"></div><div class="menu" hidden></div><div class="msg"></div></div>`;
+    ov.querySelector(".tt").textContent = (dev && (hass.devices?.[dev]?.name_by_user || hass.devices?.[dev]?.name)) || st0.attributes.friendly_name || entity;
+    const s = document.createElement("ha-camera-stream");
+    s.hass = hass;
+    s.stateObj = st0;
+    s.muted = true;
+    s.controls = false;
+    ov.querySelector(".vid").appendChild(s);
+    const bar = ov.querySelector(".bar");
+    const msg = ov.querySelector(".msg");
+    const menu = ov.querySelector(".menu");
+    const say = (t) => { msg.textContent = t || ""; };
+    const btn = (key, icon, label, onClick, cls = "") => {
+      const b = document.createElement("button");
+      b.className = `cb ${cls}`;
+      b.dataset.k = key;
+      b.innerHTML = `<span class="ci"><ha-icon icon="${icon}"></ha-icon></span><span class="cl"></span>`;
+      b.querySelector(".cl").textContent = label;
+      b.addEventListener("click", (e) => { e.stopPropagation(); onClick(b); });
+      bar.appendChild(b);
+      return b;
+    };
+    let talking = false;
+    // Gegensprechen (nur wenn die Kamera es kann)
+    hass.callWS({ type: "camera/capabilities", entity_id: entity }).then((cap) => {
+      if (!cap || !cap.two_way_audio) return;
+      const b = btn("talk", "mdi:microphone", T.talk, async (el) => {
+        if (!window.isSecureContext) { say(T.talk_https); return; }
+        if (typeof s.toggleMicrophone !== "function") { say(T.talk_na); return; }
+        try { await s.toggleMicrophone(); talking = !talking; } catch (e) { say(String(e?.message || e)); return; }
+        el.classList.toggle("on", talking);
+        el.querySelector("ha-icon").setAttribute("icon", talking ? "mdi:microphone-off" : "mdi:microphone");
+        el.querySelector(".cl").textContent = talking ? T.talk_on : T.talk;
+        if (talking && s.muted) { s.muted = false; sound.classList.add("on"); sound.querySelector("ha-icon").setAttribute("icon", "mdi:volume-high"); }
+        say("");
+      }, window.isSecureContext ? "" : "off");
+      bar.insertBefore(b, bar.firstChild);
+    }).catch(() => {});
+    // Ton an/aus
+    const sound = btn("sound", "mdi:volume-off", T.sound, (el) => {
+      s.muted = !s.muted;
+      el.classList.toggle("on", !s.muted);
+      el.querySelector("ha-icon").setAttribute("icon", s.muted ? "mdi:volume-off" : "mdi:volume-high");
+    });
+    // Licht / Flutlicht der Kamera
+    pick("light").forEach((id) => btn(id, "mdi:light-flood-down", T.light, () => getHass()?.callService("light", "toggle", { entity_id: id })));
+    // Sirene: erst scharf machen, dann auslösen
+    pick("siren").forEach((id) => {
+      let armed = 0;
+      btn(id, "mdi:alarm-light", T.siren, (el) => {
+        const h = getHass();
+        if (h?.states[id]?.state === "on") { h.callService("siren", "turn_off", { entity_id: id }); say(""); return; }
+        if (Date.now() - armed < 4000) { h?.callService("siren", "turn_on", { entity_id: id }); armed = 0; say(""); return; }
+        armed = Date.now();
+        say(T.siren_arm);
+        setTimeout(() => { if (armed && Date.now() - armed >= 4000) say(""); }, 4100);
+      }, "warn");
+    });
+    // Schnellantwort (Auswahl mit vorbereiteten Nachrichten)
+    pick("select").forEach((id) => {
+      const opts = hass.states[id]?.attributes?.options || [];
+      if (!opts.length) return;
+      btn(id, "mdi:message-reply-text-outline", T.reply, () => {
+        if (!menu.hidden && menu.dataset.id === id) { menu.hidden = true; return; }
+        menu.dataset.id = id;
+        menu.innerHTML = "";
+        opts.forEach((o) => {
+          const m = document.createElement("button");
+          m.textContent = o;
+          m.addEventListener("click", (e) => { e.stopPropagation(); getHass()?.callService("select", "select_option", { entity_id: id, option: o }); menu.hidden = true; });
+          menu.appendChild(m);
+        });
+        menu.hidden = false;
+      });
+    });
+    btn("full", "mdi:fullscreen", T.full, () => { const v = ov.querySelector(".vid"); (v.requestFullscreen || v.webkitRequestFullscreen)?.call(v); });
+    btn("more", "mdi:dots-horizontal", T.more, () => {
+      close();
+      const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+      ev.detail = { entityId: entity };
+      (document.querySelector("home-assistant") || document.body).dispatchEvent(ev);
+    });
+    // Zustände (Licht, Sirene) laufend anzeigen
+    const tick = () => {
+      const h = getHass();
+      if (!h) return;
+      if (s.hass !== h) s.hass = h;
+      bar.querySelectorAll(".cb").forEach((b) => {
+        const id = b.dataset.k;
+        if (id.includes(".")) b.classList.toggle("on", h.states[id]?.state === "on");
+      });
+    };
+    const iv = setInterval(tick, 1000);
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const close = () => {
+      clearInterval(iv);
+      document.removeEventListener("keydown", onKey);
+      if (talking && typeof s.toggleMicrophone === "function") { try { s.toggleMicrophone(); } catch (e) { /* egal */ } }
+      ov.remove();
+    };
+    ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+    ov.querySelector(".x").addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    root.appendChild(ov);
+    tick();
   };
   const fromShow = (v) => {
     const { show_name, show_value, show_frost, show_mold, ...rest } = v;
@@ -959,6 +1100,7 @@
     /* eingebettete Karte in Buttongröße: Inhalt füllt die Kachel (Mitte, Rest abgeschnitten) */
     .win.bsz { grid-column: auto; position: relative; overflow: hidden; border-radius: 12px; min-width: 0; }
     .soft .win.bsz { border-radius: 16px; }
+    .win.camg { cursor: pointer; }
     .win.bsz > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max(100%, calc(var(--bsz-h) * 16 / 9)); }
     .win.emb:not(.framed) { --ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0; --ha-card-border-color: transparent; }
     /* Bereich: eingebettete Kachelkarte ohne eigenen Rahmen */
@@ -1208,9 +1350,9 @@
         if (it.type === "card") {
           if (it.card_size === "button") {
             const sp = spanOf(it);
-            return `<div class="win emb bsz${it.card_frame ? " framed" : ""}" data-c="${idx}" style="height:${h}px;--bsz-h:${h}px;${sp > 1 ? `grid-column:span ${sp};` : ""}"></div>`;
+            return `<div class="win emb bsz${it.card_frame ? " framed" : ""}${it.cam_popup === "glass" ? " camg" : ""}" data-c="${idx}" style="height:${h}px;--bsz-h:${h}px;${sp > 1 ? `grid-column:span ${sp};` : ""}"></div>`;
           }
-          return `<div class="win emb${it.card_frame ? " framed" : ""}" data-c="${idx}"></div>`;
+          return `<div class="win emb${it.card_frame ? " framed" : ""}${it.cam_popup === "glass" ? " camg" : ""}" data-c="${idx}"></div>`;
         }
         if (it.type === "placeholder") {
           // leerer Bereich in Buttongröße: kein Rahmen, kein Inhalt, nicht klickbar
@@ -1314,6 +1456,7 @@
         }
         if (this._hass) w.hass = this._hass;
         slot.appendChild(w);
+        if (it.cam_popup === "glass" && it.card?.entity) slot.onclick = (e) => { e.stopPropagation(); camPopup(() => this._hass, it.card.entity); };
       });
       // Symbol der Entität (wenn am Button keins gewählt ist)
       this.shadowRoot.querySelectorAll("ha-state-icon[data-ent]").forEach((el) => {
@@ -1420,7 +1563,7 @@
       graph_ranges: [["1", "1 Stunde"], ["6", "6 Stunden"], ["12", "12 Stunden"], ["24", "1 Tag"], ["48", "2 Tage"], ["168", "1 Woche"], ["720", "1 Monat"]],
       graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von", gauge_max: "Füllstand bis", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (°C)", mold_above: "Schimmel-Warnung ab (%)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
-      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel",
+      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel",
       spacer_style: "Darstellung des Trenners", space_above: "Abstand oben (px, negativ = näher)", space_below: "Abstand unten (px, negativ = näher)", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
       look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
@@ -1437,7 +1580,7 @@
       graph_ranges: [["1", "1 hour"], ["6", "6 hours"], ["12", "12 hours"], ["24", "1 day"], ["48", "2 days"], ["168", "1 week"], ["720", "1 month"]],
       graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from", gauge_max: "Gauge to", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
-      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["navigate", "Go to a dashboard"]], cam_path: "Target",
+      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target",
       spacer_style: "Spacer style", space_above: "Space above (px, negative = closer)", space_below: "Space below (px, negative = closer)", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
       look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
@@ -1501,7 +1644,7 @@
         if (it.card_size === "button") sc.push({ name: "span", selector: { number: { min: 1, max: Math.max(1, Math.min(8, Number(this._config.columns) || 2)), step: 1, mode: "slider" } } });
         sc.push({ name: "card_frame", selector: { boolean: {} } });
         if (isCam(it.card)) {
-          const cf = { ...camFields(it.card), ...(it.cam_tap ? { cam_tap: it.cam_tap } : {}) };
+          const cf = { ...camFields(it.card, it), ...(it.cam_tap ? { cam_tap: it.cam_tap } : {}) };
           sc.push({ name: "cam_view", selector: { select: { mode: "dropdown", options: this._l.cam_views.map(([value, label]) => ({ value, label })) } } });
           sc.push({ name: "cam_tap", selector: { select: { mode: "dropdown", options: this._l.cam_taps.map(([value, label]) => ({ value, label })) } } });
           if (cf.cam_tap === "navigate") sc.push({ name: "cam_path", selector: { navigation: {} } });
@@ -1625,6 +1768,7 @@
             const curCard = this._config.items[i]?.card || {};
             const { cam_view, cam_tap, cam_path, hide_value: _hv, hide_name: _hn, frost_hide: _fh, mold_hide: _mh, ...vr } = v;
             const card = isCam(curCard) && cam_view !== undefined ? applyCam(curCard, { cam_view, cam_tap, cam_path }) : curCard;
+            if (isCam(curCard) && cam_tap !== undefined) { if (cam_tap === "glass") vr.cam_popup = "glass"; else delete vr.cam_popup; }
             const nextC = this._config.items.map((x, j) => (j === i ? { ...vr, card, type: "card" } : x));
             const schC = this._itemSchema({ ...vr, card, cam_tap, type: "card" });
             if (JSON.stringify(schC) !== JSON.stringify(f.schema)) queueMicrotask(() => { f.schema = schC; });
