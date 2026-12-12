@@ -114,7 +114,8 @@
           "image": "Kamerabild mitschicken",
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
           "cooldown": "Mindestabstand zwischen Benachrichtigungen",
-          "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen"
+          "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen",
+          "source": "Quelle (Sensor oder Kalender)"
         },
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
@@ -122,7 +123,8 @@
           "targets": "Companion-Apps und andere Benachrichtigungsdienste. Ohne Auswahl wird niemand benachrichtigt.",
           "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
           "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus.",
-          "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart."
+          "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart.",
+          "source": "Hier umstellen, z. B. zurück auf den Sensor von Waste Collection Schedule, wenn er wieder Termine liefert. Die Entität dieses Eintrags bleibt gleich, die Karten müssen nicht geändert werden."
         },
         "sections": {
           "notifications": {
@@ -159,7 +161,8 @@
           "detect": "Diese Erkennungen melden",
           "away_only": "Nur wenn niemand zu Hause ist",
           "time_from": "Nur von (optional)",
-          "time_to": "Bis (optional)"
+          "time_to": "Bis (optional)",
+          "source": "Quelle (Sensor oder Kalender)"
         },
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
@@ -170,7 +173,8 @@
           "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart.",
           "detect": "Binärsensoren der Kamera; an = erkannt.",
           "away_only": "Richtet sich nach der Zahl der Personen in der Zone „Zuhause“.",
-          "time_from": "Sind von und bis gesetzt, kommen Benachrichtigungen nur in diesem Zeitraum (auch über Mitternacht, z. B. 22:00 bis 06:00)."
+          "time_from": "Sind von und bis gesetzt, kommen Benachrichtigungen nur in diesem Zeitraum (auch über Mitternacht, z. B. 22:00 bis 06:00).",
+          "source": "Hier umstellen, z. B. zurück auf den Sensor von Waste Collection Schedule, wenn er wieder Termine liefert. Die Entität dieses Eintrags bleibt gleich, die Karten müssen nicht geändert werden."
         },
         "sections": {
           "notifications": {

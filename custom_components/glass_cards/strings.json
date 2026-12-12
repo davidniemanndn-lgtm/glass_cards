@@ -114,7 +114,8 @@
           "image": "Include camera image",
           "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
           "cooldown": "Minimum gap between notifications",
-          "keep_last": "Keep the last known dates if the source fails"
+          "keep_last": "Keep the last known dates if the source fails",
+          "source": "Source (sensor or calendar)"
         },
         "data_description": {
           "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
@@ -122,7 +123,8 @@
           "targets": "Companion apps and other notify services. Without a selection nobody is notified.",
           "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
           "cooldown": "Rings within this time trigger only one notification.",
-          "keep_last": "If the source delivers no dates (outage, provider error), the dates read last are shown until new ones arrive. They are saved and survive a restart."
+          "keep_last": "If the source delivers no dates (outage, provider error), the dates read last are shown until new ones arrive. They are saved and survive a restart.",
+          "source": "Switch here, e.g. back to the Waste Collection Schedule sensor when it delivers dates again. The entity of this entry stays the same, so cards need no change."
         },
         "sections": {
           "notifications": {
@@ -159,7 +161,8 @@
           "detect": "Report these detections",
           "away_only": "Only when nobody is home",
           "time_from": "Only from (optional)",
-          "time_to": "Until (optional)"
+          "time_to": "Until (optional)",
+          "source": "Source (sensor or calendar)"
         },
         "data_description": {
           "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
@@ -170,7 +173,8 @@
           "keep_last": "If the source delivers no dates (outage, provider error), the dates read last are shown until new ones arrive. They are saved and survive a restart.",
           "detect": "Binary sensors of the camera; on = detected.",
           "away_only": "Uses the number of persons in the home zone.",
-          "time_from": "With from and until set, notifications come only in this time window (also over midnight, e.g. 22:00 to 06:00)."
+          "time_from": "With from and until set, notifications come only in this time window (also over midnight, e.g. 22:00 to 06:00).",
+          "source": "Switch here, e.g. back to the Waste Collection Schedule sensor when it delivers dates again. The entity of this entry stays the same, so cards need no change."
         },
         "sections": {
           "notifications": {

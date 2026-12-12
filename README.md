@@ -261,6 +261,10 @@ Any Home Assistant card (camera stream, thermostat, cards from other integration
 
 *Add integration → Glass Cards → Camera detection*: pick a camera, then choose which of its detections are reported (e.g. person, vehicle, pet, motion; person is preselected), which devices are notified, image, urgent, dashboard to open and the minimum gap (default 2 minutes). Optional conditions: only when nobody is home (zone *Home*), and only within a time window (also over midnight). You get a sensor *last detection* (time, attribute `detection` with the kind) and the usual connection sensor and outage notice. The options open with *Settings* or *Send test notification*.
 
+### Waste pickup: switch the source
+
+In the options of a waste entry the *source* can be changed (any sensor or calendar, e.g. Waste Collection Schedule or your own ICS file). The entity of the entry stays the same, so cards need no change.
+
 ### Waste pickup: keep the last dates
 
 If the waste source delivers no dates (outage, provider error), *Keep the last known dates if the source fails* (on by default, in the options of the waste entry) keeps showing the dates read last until new ones arrive. They are saved, so they survive a restart. The sensor then has `stale: true`. Glass Window shows a small red dot at the top right of the waste part then (option *Red dot when saved instead of current dates are shown*, on by default).

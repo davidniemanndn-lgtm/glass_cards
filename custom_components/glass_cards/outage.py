@@ -110,7 +110,7 @@ class Outage:
             translation_placeholders={
                 "name": self.entry.title,
                 "place": self.place or "–",
-                "source": self.entry.data.get(CONF_SOURCE, ""),
+                "source": self.entry.options.get(CONF_SOURCE) or self.entry.data.get(CONF_SOURCE, ""),
                 "since": since,
                 "minutes": str(self.minutes),
             },
