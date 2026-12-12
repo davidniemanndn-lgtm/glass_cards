@@ -12,6 +12,9 @@ CONF_HORIZON = "horizon"
 CONF_EXCLUDE = "exclude"
 
 DEFAULT_HORIZON = 28
+# Bei Ausfall der Quelle die zuletzt bekannten Termine weiter zeigen (gespeichert, übersteht Neustarts)
+CONF_KEEP_LAST = "keep_last"
+DEFAULT_KEEP_LAST = True
 CALENDAR_REFRESH_MINUTES = 30
 
 URL_BASE = "/glass_cards_static"

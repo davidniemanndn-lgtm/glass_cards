@@ -10,6 +10,7 @@ from homeassistant.core import Event, EventStateChangedData, HomeAssistant, call
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -23,6 +24,7 @@ from .const import (
     CALENDAR_REFRESH_MINUTES,
     CONF_EXCLUDE,
     CONF_HORIZON,
+    CONF_KEEP_LAST,
     CONF_DAY_COLOR,
     CONF_DAY_MODE,
     CONF_KIND,
@@ -32,6 +34,7 @@ from .const import (
     DEFAULT_DAY_COLOR,
     DEFAULT_DAY_MODE,
     DEFAULT_HORIZON,
+    DEFAULT_KEEP_LAST,
     DEFAULT_NIGHT_COLOR,
     DEFAULT_NIGHT_MODE,
     DOMAIN,
@@ -163,6 +166,13 @@ class NextPickupSensor(SensorEntity):
         self._exclude = [w.strip().lower() for w in (entry.options.get(CONF_EXCLUDE) or "").split(",") if w.strip()]
         self._raw: list[tuple[date, str]] = []
         self._upcoming: list[dict] = []
+        # zuletzt gelesene Termine (gespeichert), für den Ausfall der Quelle
+        self._keep_last = bool(entry.options.get(CONF_KEEP_LAST, DEFAULT_KEEP_LAST))
+        self._store: Store = Store(hass, 1, f"{DOMAIN}.waste_{entry.entry_id}")
+        self._cache: list[tuple[date, str]] = []
+        self._cache_time: str | None = None
+        self._fresh = False
+        self._stale = False
         self._attr_unique_id = f"{entry.entry_id}_next_pickup"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -183,9 +193,15 @@ class NextPickupSensor(SensorEntity):
     def _healthy(self) -> bool:
         """Abfuhrdaten da: Quelle vorhanden, nicht „nicht verfügbar“, und Termine gelesen."""
         st = self.hass.states.get(self._source)
-        return st is not None and st.state not in ("unavailable", "unknown") and bool(self._raw)
+        return st is not None and st.state not in ("unavailable", "unknown") and self._fresh
 
     async def async_added_to_hass(self) -> None:
+        try:
+            saved = await self._store.async_load() or {}
+            self._cache = [(d, str(t)) for x, t in saved.get("dates", []) if (d := _to_date(x)) is not None]
+            self._cache_time = saved.get("saved")
+        except Exception as err:  # noqa: BLE001 – ohne Speicher geht es auch
+            _LOGGER.warning("%s: gespeicherte Termine nicht lesbar: %s", self._source, err)
         self.async_on_remove(
             async_track_state_change_event(self.hass, [self._source], self._on_source_change)
         )
@@ -213,10 +229,28 @@ class NextPickupSensor(SensorEntity):
         self.hass.async_create_task(self._async_refresh())
 
     async def _async_refresh(self) -> None:
+        new: list[tuple[date, str]] = []
         try:
-            self._raw = await self._async_read_calendar() if self._is_calendar else self._read_sensor()
+            new = await self._async_read_calendar() if self._is_calendar else self._read_sensor()
         except Exception as err:  # noqa: BLE001 – Quelle darf die Entität nicht kaputtmachen
             _LOGGER.warning("%s: Termine konnten nicht gelesen werden: %s", self._source, err)
+        self._fresh = bool(new)
+        if new:
+            self._raw = new
+            self._stale = False
+            if sorted(new) != sorted(self._cache):
+                self._cache = list(new)
+                self._cache_time = dt_util.utcnow().isoformat()
+                self._store.async_delay_save(
+                    lambda: {"dates": [(d.isoformat(), t) for d, t in self._cache], "saved": self._cache_time}, 5
+                )
+        elif self._keep_last and self._cache:
+            # Quelle liefert nichts (Ausfall, Anbieter-Fehler): zuletzt bekannte Termine weiter zeigen
+            self._raw = list(self._cache)
+            self._stale = True
+        else:
+            self._raw = []
+            self._stale = False
         self._compute()
         self.async_write_ha_state()
 
@@ -295,6 +329,8 @@ class NextPickupSensor(SensorEntity):
             "text": first.get("text"),
             "upcoming": self._upcoming,
             "source": self._source,
+            "stale": self._stale,
+            "stale_since": self._cache_time if self._stale else None,
             "glass_cards_waste": True,
         }
 

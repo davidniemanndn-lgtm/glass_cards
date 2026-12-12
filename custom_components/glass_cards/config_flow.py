@@ -23,6 +23,8 @@ from .const import (
     KIND_DOORBELL,
     CONF_EXCLUDE,
     CONF_HORIZON,
+    CONF_KEEP_LAST,
+    DEFAULT_KEEP_LAST,
     CONF_KIND,
     CONF_OUTAGE_ISSUE,
     CONF_OUTAGE_MINUTES,
@@ -73,6 +75,7 @@ def _options_schema(defaults: dict) -> vol.Schema:
                 selector.NumberSelectorConfig(min=1, max=90, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="d")
             ),
             vol.Optional(CONF_EXCLUDE, default=defaults.get(CONF_EXCLUDE, "")): selector.TextSelector(),
+            vol.Required(CONF_KEEP_LAST, default=bool(defaults.get(CONF_KEEP_LAST, DEFAULT_KEEP_LAST))): selector.BooleanSelector(),
         }
     )
 
@@ -182,6 +185,7 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 options={
                     CONF_HORIZON: int(user_input.get(CONF_HORIZON, DEFAULT_HORIZON)),
                     CONF_EXCLUDE: user_input.get(CONF_EXCLUDE, ""),
+                    CONF_KEEP_LAST: bool(user_input.get(CONF_KEEP_LAST, DEFAULT_KEEP_LAST)),
                 },
             )
 
@@ -217,6 +221,7 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
             if waste:
                 data[CONF_HORIZON] = int(user_input[CONF_HORIZON])
                 data[CONF_EXCLUDE] = user_input.get(CONF_EXCLUDE, "")
+                data[CONF_KEEP_LAST] = bool(user_input.get(CONF_KEEP_LAST, DEFAULT_KEEP_LAST))
             data[CONF_OUTAGE_ISSUE] = bool(notify.get(CONF_OUTAGE_ISSUE, DEFAULT_OUTAGE_ISSUE))
             data[CONF_OUTAGE_MINUTES] = int(notify.get(CONF_OUTAGE_MINUTES, DEFAULT_OUTAGE_MINUTES))
             return self.async_create_entry(data=data)
