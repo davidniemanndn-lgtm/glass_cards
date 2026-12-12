@@ -40,3 +40,19 @@ DEFAULT_OUTAGE_ISSUE = True
 DEFAULT_OUTAGE_MINUTES = 180
 SECTION_NOTIFY = "notifications"
 README_OUTAGE = "https://github.com/davidniemanndn-lgtm/glass_cards#outage-notice"
+
+# Türklingel: Klingeln erkennen, „Letztes Klingeln“ für die Karten, Push an ausgewählte Geräte
+KIND_DOORBELL = "doorbell"
+CONF_CAMERA = "camera"
+CONF_RING = "ring"
+CONF_NOTIFY = "notify_on"
+CONF_TARGETS = "targets"
+CONF_OPEN_PATH = "open_path"
+CONF_URGENT = "urgent"
+CONF_IMAGE = "image"
+CONF_COOLDOWN = "cooldown"
+DEFAULT_NOTIFY = True
+DEFAULT_URGENT = True
+DEFAULT_IMAGE = True
+DEFAULT_COOLDOWN = 30
+RING_KEYS = ("visitor", "doorbell", "ring", "doorbell_press", "pressed")
