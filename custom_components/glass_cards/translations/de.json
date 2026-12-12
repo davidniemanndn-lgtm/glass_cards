@@ -139,7 +139,9 @@
         },
         "menu_options": {
           "settings": "Einstellungen",
-          "test": "Test-Benachrichtigung senden"
+          "test": "Test-Benachrichtigung senden",
+          "test_delay": "Test-Benachrichtigung in 15 Sekunden (Zeit, das Display auszuschalten)",
+          "simulate": "Klingeln in 15 Sekunden simulieren (Benachrichtigung, Kachel und Pop-up)"
         }
       },
       "settings": {
@@ -188,7 +190,9 @@
     "abort": {
       "test_sent": "Test-Benachrichtigung gesendet an: {targets}",
       "test_none": "Es sind keine Geräte ausgewählt. Wähle sie zuerst unter Einstellungen.",
-      "not_loaded": "Die Türklingel ist gerade nicht geladen. Prüfe den Eintrag."
+      "not_loaded": "Die Türklingel ist gerade nicht geladen. Prüfe den Eintrag.",
+      "test_later": "Die Test-Benachrichtigung geht in 15 Sekunden an {targets}. Sperre jetzt das Handy.",
+      "simulate_later": "In 15 Sekunden klingelt es (simuliert): Benachrichtigung an die ausgewählten Geräte, die Kachel zeigt das Klingeln und das Pop-up geht auf. Sperre jetzt das Handy, wenn du den Sperrbildschirm sehen willst."
     }
   },
   "issues": {

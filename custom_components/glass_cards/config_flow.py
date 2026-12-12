@@ -6,6 +6,8 @@ import voluptuous as vol
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, selector
+from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CAMERA,
@@ -279,7 +281,10 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         # Türklingel: erst ein Menü (Einstellungen oder Test-Benachrichtigung)
         if self.config_entry.data.get(CONF_KIND) in (KIND_DOORBELL, KIND_DETECTION):
-            return self.async_show_menu(step_id="init", menu_options=["settings", "test"])
+            menu = ["settings", "test", "test_delay"]
+            if self.config_entry.data.get(CONF_KIND) == KIND_DOORBELL:
+                menu.append("simulate")
+            return self.async_show_menu(step_id="init", menu_options=menu)
         return await self.async_step_settings(user_input)
 
     async def async_step_test(self, user_input=None):
@@ -291,6 +296,38 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
         if not targets:
             return self.async_abort(reason="test_none")
         return self.async_abort(reason="test_sent", description_placeholders={"targets": ", ".join(targets)})
+
+    def _bell(self):
+        return self.hass.data.get(DOMAIN, {}).get(f"{self.config_entry.entry_id}_doorbell")
+
+    async def async_step_test_delay(self, user_input=None):
+        """Test-Benachrichtigung in 15 Sekunden (Zeit, um das Display auszuschalten)."""
+        bell = self._bell()
+        if bell is None:
+            return self.async_abort(reason="not_loaded")
+        targets = list(bell.opt(CONF_TARGETS, []) or [])
+        if not targets:
+            return self.async_abort(reason="test_none")
+
+        async def _later(_now) -> None:
+            await bell.send_test()
+
+        async_call_later(self.hass, 15, _later)
+        return self.async_abort(reason="test_later", description_placeholders={"targets": ", ".join(targets)})
+
+    async def async_step_simulate(self, user_input=None):
+        """Klingeln in 15 Sekunden simulieren: Benachrichtigung, Kachel und Pop-up wie bei echtem Klingeln."""
+        bell = self._bell()
+        if bell is None:
+            return self.async_abort(reason="not_loaded")
+
+        @callback
+        def _later(_now) -> None:
+            bell._last_notify = None  # Mindestabstand für die Simulation ignorieren
+            bell.rang(dt_util.utcnow())
+
+        async_call_later(self.hass, 15, _later)
+        return self.async_abort(reason="simulate_later")
 
     async def async_step_settings(self, user_input=None):
         waste = self.config_entry.data.get(CONF_KIND) == KIND_WASTE
