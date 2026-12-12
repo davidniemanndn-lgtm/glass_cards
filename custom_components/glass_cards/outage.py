@@ -25,6 +25,7 @@ from .const import (
     DEFAULT_OUTAGE_ISSUE,
     DEFAULT_OUTAGE_MINUTES,
     DOMAIN,
+    KIND_DOORBELL,
     KIND_WEATHER,
     README_OUTAGE,
 )
@@ -94,7 +95,8 @@ class Outage:
     def _create_issue(self) -> None:
         german = (self.hass.config.language or "").startswith("de")
         since = dt_util.as_local(self.last_ok).strftime("%d.%m.%Y %H:%M" if german else "%Y-%m-%d %H:%M")
-        weather = self.entry.data.get(CONF_KIND) == KIND_WEATHER
+        kind = self.entry.data.get(CONF_KIND)
+        key = "outage_weather" if kind == KIND_WEATHER else "outage_doorbell" if kind == KIND_DOORBELL else "outage_waste"
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -103,7 +105,7 @@ class Outage:
             is_persistent=False,
             severity=ir.IssueSeverity.ERROR,
             learn_more_url=README_OUTAGE,
-            translation_key="outage_weather" if weather else "outage_waste",
+            translation_key=key,
             translation_placeholders={
                 "name": self.entry.title,
                 "place": self.place or "–",

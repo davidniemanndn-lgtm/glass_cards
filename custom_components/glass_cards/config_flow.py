@@ -8,6 +8,19 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
+    CONF_CAMERA,
+    CONF_COOLDOWN,
+    CONF_IMAGE,
+    CONF_NOTIFY,
+    CONF_OPEN_PATH,
+    CONF_RING,
+    CONF_TARGETS,
+    CONF_URGENT,
+    DEFAULT_COOLDOWN,
+    DEFAULT_IMAGE,
+    DEFAULT_NOTIFY,
+    DEFAULT_URGENT,
+    KIND_DOORBELL,
     CONF_EXCLUDE,
     CONF_HORIZON,
     CONF_KIND,
@@ -23,6 +36,34 @@ from .const import (
     KIND_WEATHER,
     SECTION_NOTIFY,
 )
+from .doorbell import camera_title, find_ring_entity, notify_targets
+
+
+def _doorbell_schema(hass, defaults: dict) -> dict:
+    """Benachrichtigung beim Klingeln (Einrichtung und Optionen)."""
+    return {
+        vol.Required(CONF_NOTIFY, default=bool(defaults.get(CONF_NOTIFY, DEFAULT_NOTIFY))): selector.BooleanSelector(),
+        vol.Optional(CONF_TARGETS, default=list(defaults.get(CONF_TARGETS, []))): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=notify_targets(hass), multiple=True, mode=selector.SelectSelectorMode.LIST)
+        ),
+        vol.Optional(CONF_OPEN_PATH, default=defaults.get(CONF_OPEN_PATH, "")): selector.TextSelector(),
+        vol.Required(CONF_IMAGE, default=bool(defaults.get(CONF_IMAGE, DEFAULT_IMAGE))): selector.BooleanSelector(),
+        vol.Required(CONF_URGENT, default=bool(defaults.get(CONF_URGENT, DEFAULT_URGENT))): selector.BooleanSelector(),
+        vol.Required(CONF_COOLDOWN, default=int(defaults.get(CONF_COOLDOWN, DEFAULT_COOLDOWN))): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=600, step=5, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="s")
+        ),
+    }
+
+
+def _doorbell_options(user_input: dict) -> dict:
+    return {
+        CONF_NOTIFY: bool(user_input.get(CONF_NOTIFY, DEFAULT_NOTIFY)),
+        CONF_TARGETS: list(user_input.get(CONF_TARGETS, [])),
+        CONF_OPEN_PATH: (user_input.get(CONF_OPEN_PATH) or "").strip(),
+        CONF_IMAGE: bool(user_input.get(CONF_IMAGE, DEFAULT_IMAGE)),
+        CONF_URGENT: bool(user_input.get(CONF_URGENT, DEFAULT_URGENT)),
+        CONF_COOLDOWN: int(user_input.get(CONF_COOLDOWN, DEFAULT_COOLDOWN)),
+    }
 
 
 def _options_schema(defaults: dict) -> vol.Schema:
@@ -64,10 +105,10 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry) -> bool:
-        return config_entry.data.get(CONF_KIND) in (KIND_WASTE, KIND_WEATHER)
+        return config_entry.data.get(CONF_KIND) in (KIND_WASTE, KIND_WEATHER, KIND_DOORBELL)
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER])
+        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER, KIND_DOORBELL])
 
     async def async_step_import(self, import_data=None):
         """Karten-Eintrag automatisch anlegen (trägt die zentralen Einstellungen)."""
@@ -102,6 +143,31 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="weather", data_schema=schema)
+
+    async def async_step_doorbell(self, user_input=None):
+        """Türklingel: Kamera wählen, Klingeln wird am Gerät erkannt; Geräte für die Push-Nachricht."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            camera = user_input[CONF_CAMERA]
+            ring = user_input.get(CONF_RING) or find_ring_entity(self.hass, camera)
+            if not ring:
+                errors[CONF_RING] = "no_ring"
+            else:
+                await self.async_set_unique_id(f"doorbell_{camera}")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=camera_title(self.hass, camera),
+                    data={CONF_KIND: KIND_DOORBELL, CONF_CAMERA: camera, CONF_RING: ring},
+                    options=_doorbell_options(user_input),
+                )
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_CAMERA): selector.EntitySelector(selector.EntitySelectorConfig(domain="camera")),
+                vol.Optional(CONF_RING): selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "event"])),
+                **_doorbell_schema(self.hass, {}),
+            }
+        )
+        return self.async_show_form(step_id="doorbell", data_schema=schema, errors=errors)
 
     async def async_step_waste(self, user_input=None):
         if user_input is not None:
@@ -141,15 +207,18 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None):
         waste = self.config_entry.data.get(CONF_KIND) == KIND_WASTE
+        bell = self.config_entry.data.get(CONF_KIND) == KIND_DOORBELL
         current = dict(self.config_entry.options)
         if user_input is not None:
             notify = user_input.get(SECTION_NOTIFY, {})
             data = {**current}
+            if bell:
+                data.update(_doorbell_options(user_input))
             if waste:
                 data[CONF_HORIZON] = int(user_input[CONF_HORIZON])
                 data[CONF_EXCLUDE] = user_input.get(CONF_EXCLUDE, "")
             data[CONF_OUTAGE_ISSUE] = bool(notify.get(CONF_OUTAGE_ISSUE, DEFAULT_OUTAGE_ISSUE))
             data[CONF_OUTAGE_MINUTES] = int(notify.get(CONF_OUTAGE_MINUTES, DEFAULT_OUTAGE_MINUTES))
             return self.async_create_entry(data=data)
-        schema = _options_schema(current).schema if waste else {}
+        schema = _options_schema(current).schema if waste else _doorbell_schema(self.hass, current) if bell else {}
         return self.async_show_form(step_id="init", data_schema=vol.Schema({**schema, **_notify_section(current)}))

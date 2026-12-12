@@ -32,10 +32,12 @@ from .const import (
     DOMAIN,
     JS_FILES,
     KIND_CARDS,
+    KIND_DOORBELL,
     KIND_WEATHER,
     SIGNAL_DESIGN,
     URL_BASE,
 )
+from .doorbell import Doorbell
 from .outage import Outage, remove_issue
 
 PLATFORMS = ["sensor"]
@@ -106,7 +108,7 @@ def _platforms(entry: ConfigEntry) -> list[str]:
     kind = entry.data.get(CONF_KIND)
     if kind == KIND_CARDS:
         return PLATFORMS
-    # Wetter bzw. Abfuhrdaten, jeweils mit Binärsensor „Verbindung“ (Ausfall-Standard)
+    # Wetter, Abfuhrdaten bzw. Türklingel, jeweils mit Binärsensor „Verbindung“ (Ausfall-Standard)
     return ["weather" if kind == KIND_WEATHER else "sensor", "binary_sensor"]
 
 
@@ -116,6 +118,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         outage = Outage(hass, entry)
         hass.data.setdefault(DOMAIN, {})[entry.entry_id] = outage
         entry.async_on_unload(outage.start())
+        if entry.data.get(CONF_KIND) == KIND_DOORBELL:
+            bell = Doorbell(hass, entry)
+            hass.data[DOMAIN][f"{entry.entry_id}_doorbell"] = bell
+            outage.probe = bell.ring_ok
+            outage.place = bell.ring or "–"
+            entry.async_on_unload(bell.start())
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     return True
 
@@ -128,6 +136,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     if ok:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        hass.data.get(DOMAIN, {}).pop(f"{entry.entry_id}_doorbell", None)
     return ok
 
 

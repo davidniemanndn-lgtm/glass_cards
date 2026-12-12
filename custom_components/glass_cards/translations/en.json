@@ -7,14 +7,20 @@
         "menu_options": {
           "cards": "Cards only",
           "waste": "Waste pickup source (for Glass Window)",
-          "weather": "Weather at the location of a person or device"
+          "weather": "Weather at the location of a person or device",
+          "doorbell": "Doorbell: show rings on the cards and notify devices"
         }
       },
       "weather": {
         "title": "Weather at location",
         "description": "The weather entity follows the position of the person or device (GPS of the companion app). Data comes from Open-Meteo; only coordinates rounded to about 1 km are sent. Without a position the Home Assistant location is used.",
-        "data": { "source": "Person or device", "name": "Name (optional)" },
-        "data_description": { "name": "Empty = \"Weather\" plus the person name." }
+        "data": {
+          "source": "Person or device",
+          "name": "Name (optional)"
+        },
+        "data_description": {
+          "name": "Empty = \"Weather\" plus the person name."
+        }
       },
       "cards": {
         "title": "Cards only",
@@ -32,10 +38,32 @@
           "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
           "exclude": "Comma separated, e.g. \"bulk\". Pickups whose name contains one of them are ignored."
         }
+      },
+      "doorbell": {
+        "title": "Doorbell",
+        "description": "Pick the camera of the doorbell. The ring is detected on the device (e.g. Reolink \"Visitor\"); choose it yourself only if that fails. A sensor \"last ring\" is created, the Glass cards use it to show the ring.",
+        "data": {
+          "camera": "Doorbell camera",
+          "ring": "Ring entity (optional, found automatically)",
+          "notify_on": "Notify devices when it rings",
+          "targets": "Devices to notify",
+          "open_path": "Open on tap (optional)",
+          "image": "Include camera image",
+          "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
+          "cooldown": "Minimum gap between notifications"
+        },
+        "data_description": {
+          "targets": "Companion apps and other notify services. Without a selection nobody is notified.",
+          "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
+          "cooldown": "Rings within this time trigger only one notification."
+        }
       }
     },
     "abort": {
       "already_configured": "This is already set up."
+    },
+    "error": {
+      "no_ring": "No ring entity found on this device. Please choose one."
     }
   },
   "options": {
@@ -44,34 +72,64 @@
         "title": "Settings",
         "data": {
           "horizon": "Look-ahead",
-          "exclude": "Ignore (keywords)"
+          "exclude": "Ignore (keywords)",
+          "notify_on": "Notify devices when it rings",
+          "targets": "Devices to notify",
+          "open_path": "Open on tap (optional)",
+          "image": "Include camera image",
+          "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
+          "cooldown": "Minimum gap between notifications"
         },
         "data_description": {
           "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
-          "exclude": "Comma separated, e.g. \"bulk\". Pickups whose name contains one of them are ignored."
+          "exclude": "Comma separated, e.g. \"bulk\". Pickups whose name contains one of them are ignored.",
+          "targets": "Companion apps and other notify services. Without a selection nobody is notified.",
+          "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
+          "cooldown": "Rings within this time trigger only one notification."
         },
         "sections": {
           "notifications": {
             "name": "Notifications",
             "description": "Repair issue under Settings → Repairs when no new data arrives for a while. It disappears by itself as soon as data is back.",
-            "data": { "outage_issue": "Repair issue on outage", "outage_minutes": "Delay before the notice (minutes)" },
-            "data_description": { "outage_minutes": "The notice appears only after no new data arrived for this long (default 180)." }
+            "data": {
+              "outage_issue": "Repair issue on outage",
+              "outage_minutes": "Delay before the notice (minutes)"
+            },
+            "data_description": {
+              "outage_minutes": "The notice appears only after no new data arrived for this long (default 180)."
+            }
           }
         }
       }
     }
   },
   "issues": {
-    "outage_weather": { "title": "Location weather {name}: no data", "description": "Since {since} no new weather data from Open-Meteo has arrived for **{name}** (place: {place}), longer than {minutes} minutes.\n\nCheck the internet connection of Home Assistant and whether open-meteo.com is reachable. The notice disappears by itself as soon as data arrives again." },
-    "outage_waste": { "title": "Waste pickup data {name}: no data", "description": "Since {since} **{name}** has delivered no pickup dates, longer than {minutes} minutes.\n\nCheck that the source `{source}` exists and Waste Collection Schedule delivers dates (internet connection, provider calendar). The notice disappears by itself as soon as dates arrive again." }
+    "outage_weather": {
+      "title": "Location weather {name}: no data",
+      "description": "Since {since} no new weather data from Open-Meteo has arrived for **{name}** (place: {place}), longer than {minutes} minutes.\n\nCheck the internet connection of Home Assistant and whether open-meteo.com is reachable. The notice disappears by itself as soon as data arrives again."
+    },
+    "outage_waste": {
+      "title": "Waste pickup data {name}: no data",
+      "description": "Since {since} **{name}** has delivered no pickup dates, longer than {minutes} minutes.\n\nCheck that the source `{source}` exists and Waste Collection Schedule delivers dates (internet connection, provider calendar). The notice disappears by itself as soon as dates arrive again."
+    },
+    "outage_doorbell": {
+      "title": "Doorbell {name}: unavailable",
+      "description": "Since {since} the ring entity `{place}` of **{name}** is unavailable, longer than {minutes} minutes. Rings are not detected and nobody is notified.\n\nCheck the camera and its integration. The notice disappears by itself as soon as the entity is available again."
+    }
   },
   "entity": {
     "binary_sensor": {
-      "connection": { "name": "Connection" }
+      "connection": {
+        "name": "Connection"
+      }
     },
     "sensor": {
-      "next_pickup": { "name": "Next pickup" },
-      "design": { "name": "Design" }
+      "next_pickup": {
+        "name": "Next pickup"
+      },
+      "design": {
+        "name": "Design"
+      }
     }
   },
   "services": {
@@ -79,11 +137,26 @@
       "name": "Set central colors",
       "description": "Sets the central day and night color used by all Glass cards with \"Use central colors\" switched on.",
       "fields": {
-        "night_mode": { "name": "Tint after sunset", "description": "On or off." },
-        "night_color": { "name": "Night color", "description": "Hex value, e.g. #ff8c00." },
-        "day_mode": { "name": "Use own day color", "description": "Off = color of the HA theme." },
-        "day_color": { "name": "Day color", "description": "Hex value, e.g. #f4f4f5." },
-        "updated": { "name": "Zeitstempel (ms)", "description": "Optional. Ältere Änderungen werden ignoriert." }
+        "night_mode": {
+          "name": "Tint after sunset",
+          "description": "On or off."
+        },
+        "night_color": {
+          "name": "Night color",
+          "description": "Hex value, e.g. #ff8c00."
+        },
+        "day_mode": {
+          "name": "Use own day color",
+          "description": "Off = color of the HA theme."
+        },
+        "day_color": {
+          "name": "Day color",
+          "description": "Hex value, e.g. #f4f4f5."
+        },
+        "updated": {
+          "name": "Zeitstempel (ms)",
+          "description": "Optional. Ältere Änderungen werden ignoriert."
+        }
       }
     }
   }

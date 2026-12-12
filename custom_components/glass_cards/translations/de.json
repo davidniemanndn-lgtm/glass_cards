@@ -7,14 +7,20 @@
         "menu_options": {
           "cards": "Nur die Karten",
           "waste": "Müllabfuhr-Quelle (für Glass Window)",
-          "weather": "Wetter am Standort einer Person oder eines Geräts"
+          "weather": "Wetter am Standort einer Person oder eines Geräts",
+          "doorbell": "Türklingel: Klingeln auf den Karten zeigen und Geräte benachrichtigen"
         }
       },
       "weather": {
         "title": "Wetter am Standort",
         "description": "Die Wetter-Entität folgt der Position der Person bzw. des Geräts (GPS der Companion-App). Die Daten kommen von Open-Meteo, dorthin gehen nur auf etwa 1 km gerundete Koordinaten. Ohne Position gilt der Standort von Home Assistant.",
-        "data": { "source": "Person oder Gerät", "name": "Name (optional)" },
-        "data_description": { "name": "Leer = „Wetter“ und der Name der Person." }
+        "data": {
+          "source": "Person oder Gerät",
+          "name": "Name (optional)"
+        },
+        "data_description": {
+          "name": "Leer = „Wetter“ und der Name der Person."
+        }
       },
       "cards": {
         "title": "Nur die Karten",
@@ -32,10 +38,32 @@
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
           "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert."
         }
+      },
+      "doorbell": {
+        "title": "Türklingel",
+        "description": "Wähle die Kamera der Türklingel. Das Klingeln wird am Gerät erkannt (z. B. Reolink „Besucher“); nur wenn das nicht klappt, wähle die Entität selbst. Es entsteht ein Sensor „Letztes Klingeln“, mit dem die Glass-Karten das Klingeln anzeigen.",
+        "data": {
+          "camera": "Kamera der Türklingel",
+          "ring": "Klingel-Entität (optional, wird automatisch gefunden)",
+          "notify_on": "Beim Klingeln Geräte benachrichtigen",
+          "targets": "Diese Geräte benachrichtigen",
+          "open_path": "Beim Tippen öffnen (optional)",
+          "image": "Kamerabild mitschicken",
+          "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
+          "cooldown": "Mindestabstand zwischen Benachrichtigungen"
+        },
+        "data_description": {
+          "targets": "Companion-Apps und andere Benachrichtigungsdienste. Ohne Auswahl wird niemand benachrichtigt.",
+          "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
+          "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus."
+        }
       }
     },
     "abort": {
       "already_configured": "Das ist schon eingerichtet."
+    },
+    "error": {
+      "no_ring": "An diesem Gerät wurde keine Klingel-Entität gefunden. Bitte selbst auswählen."
     }
   },
   "options": {
@@ -44,34 +72,64 @@
         "title": "Einstellungen",
         "data": {
           "horizon": "Zeitraum",
-          "exclude": "Ausblenden (Stichwörter)"
+          "exclude": "Ausblenden (Stichwörter)",
+          "notify_on": "Beim Klingeln Geräte benachrichtigen",
+          "targets": "Diese Geräte benachrichtigen",
+          "open_path": "Beim Tippen öffnen (optional)",
+          "image": "Kamerabild mitschicken",
+          "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
+          "cooldown": "Mindestabstand zwischen Benachrichtigungen"
         },
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
-          "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert."
+          "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert.",
+          "targets": "Companion-Apps und andere Benachrichtigungsdienste. Ohne Auswahl wird niemand benachrichtigt.",
+          "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
+          "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus."
         },
         "sections": {
           "notifications": {
             "name": "Meldungen",
             "description": "Reparaturmeldung unter Einstellungen → Reparaturen, wenn länger keine neuen Daten kommen. Sie verschwindet von selbst, sobald wieder Daten da sind.",
-            "data": { "outage_issue": "Reparaturmeldung bei Ausfall", "outage_minutes": "Wartezeit bis zur Meldung (Minuten)" },
-            "data_description": { "outage_minutes": "Erst wenn so lange keine neuen Daten kamen, erscheint die Meldung (Standard 180)." }
+            "data": {
+              "outage_issue": "Reparaturmeldung bei Ausfall",
+              "outage_minutes": "Wartezeit bis zur Meldung (Minuten)"
+            },
+            "data_description": {
+              "outage_minutes": "Erst wenn so lange keine neuen Daten kamen, erscheint die Meldung (Standard 180)."
+            }
           }
         }
       }
     }
   },
   "issues": {
-    "outage_weather": { "title": "Standort-Wetter {name}: keine Daten", "description": "Seit {since} kommen für **{name}** (Ort: {place}) keine neuen Wetterdaten von Open-Meteo, länger als {minutes} Minuten.\n\nPrüfe die Internetverbindung von Home Assistant und ob open-meteo.com erreichbar ist. Die Meldung verschwindet von selbst, sobald wieder Daten kommen." },
-    "outage_waste": { "title": "Abfuhrdaten {name}: keine Daten", "description": "Seit {since} liefert **{name}** keine Abfuhrtermine, länger als {minutes} Minuten.\n\nPrüfe, ob die Quelle `{source}` existiert und Waste Collection Schedule Termine liefert (Internetverbindung, Abfallkalender des Anbieters). Die Meldung verschwindet von selbst, sobald wieder Termine kommen." }
+    "outage_weather": {
+      "title": "Standort-Wetter {name}: keine Daten",
+      "description": "Seit {since} kommen für **{name}** (Ort: {place}) keine neuen Wetterdaten von Open-Meteo, länger als {minutes} Minuten.\n\nPrüfe die Internetverbindung von Home Assistant und ob open-meteo.com erreichbar ist. Die Meldung verschwindet von selbst, sobald wieder Daten kommen."
+    },
+    "outage_waste": {
+      "title": "Abfuhrdaten {name}: keine Daten",
+      "description": "Seit {since} liefert **{name}** keine Abfuhrtermine, länger als {minutes} Minuten.\n\nPrüfe, ob die Quelle `{source}` existiert und Waste Collection Schedule Termine liefert (Internetverbindung, Abfallkalender des Anbieters). Die Meldung verschwindet von selbst, sobald wieder Termine kommen."
+    },
+    "outage_doorbell": {
+      "title": "Türklingel {name}: nicht erreichbar",
+      "description": "Seit {since} ist die Klingel-Entität `{place}` von **{name}** nicht erreichbar, länger als {minutes} Minuten. Klingeln wird nicht erkannt und niemand benachrichtigt.\n\nPrüfe die Kamera und ihre Integration. Die Meldung verschwindet von selbst, sobald die Entität wieder erreichbar ist."
+    }
   },
   "entity": {
     "binary_sensor": {
-      "connection": { "name": "Verbindung" }
+      "connection": {
+        "name": "Verbindung"
+      }
     },
     "sensor": {
-      "next_pickup": { "name": "Nächste Leerung" },
-      "design": { "name": "Design" }
+      "next_pickup": {
+        "name": "Nächste Leerung"
+      },
+      "design": {
+        "name": "Design"
+      }
     }
   },
   "services": {
@@ -79,11 +137,26 @@
       "name": "Zentrale Farben setzen",
       "description": "Setzt die zentrale Tages- und Nachtfarbe, die alle Glass-Karten mit „Zentrale Farben verwenden“ nutzen.",
       "fields": {
-        "night_mode": { "name": "Bei Sonnenuntergang einfärben", "description": "An oder aus." },
-        "night_color": { "name": "Nachtfarbe", "description": "Hex-Wert, z. B. #ff8c00." },
-        "day_mode": { "name": "Eigene Tagesfarbe verwenden", "description": "Aus = Farbe des HA-Designs." },
-        "day_color": { "name": "Tagesfarbe", "description": "Hex-Wert, z. B. #f4f4f5." },
-        "updated": { "name": "Zeitstempel (ms)", "description": "Optional. Ältere Änderungen werden ignoriert." }
+        "night_mode": {
+          "name": "Bei Sonnenuntergang einfärben",
+          "description": "An oder aus."
+        },
+        "night_color": {
+          "name": "Nachtfarbe",
+          "description": "Hex-Wert, z. B. #ff8c00."
+        },
+        "day_mode": {
+          "name": "Eigene Tagesfarbe verwenden",
+          "description": "Aus = Farbe des HA-Designs."
+        },
+        "day_color": {
+          "name": "Tagesfarbe",
+          "description": "Hex-Wert, z. B. #f4f4f5."
+        },
+        "updated": {
+          "name": "Zeitstempel (ms)",
+          "description": "Optional. Ältere Änderungen werden ignoriert."
+        }
       }
     }
   }

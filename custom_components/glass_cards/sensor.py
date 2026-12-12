@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
@@ -36,8 +36,10 @@ from .const import (
     DEFAULT_NIGHT_MODE,
     DOMAIN,
     KIND_CARDS,
+    KIND_DOORBELL,
     SIGNAL_DESIGN,
 )
+from .doorbell import Doorbell, signal as ring_signal
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,6 +97,9 @@ def days_text(days: int, german: bool) -> str:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     if entry.data.get(CONF_KIND) == KIND_CARDS:
         async_add_entities([DesignSensor(entry)])
+        return
+    if entry.data.get(CONF_KIND) == KIND_DOORBELL:
+        async_add_entities([LastRingSensor(hass.data[DOMAIN][f"{entry.entry_id}_doorbell"], entry)])
         return
     async_add_entities([NextPickupSensor(hass, entry)])
 
@@ -292,3 +297,41 @@ class NextPickupSensor(SensorEntity):
             "source": self._source,
             "glass_cards_waste": True,
         }
+
+
+class LastRingSensor(RestoreSensor):
+    """Zeitpunkt des letzten Klingelns; Attribut glass_cards_doorbell = Kamera (für die Glass-Karten)."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_should_poll = False
+    _attr_has_entity_name = False
+    _attr_icon = "mdi:doorbell-video"
+
+    def __init__(self, bell: Doorbell, entry: ConfigEntry) -> None:
+        self._bell = bell
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_last_ring"
+
+    @property
+    def name(self) -> str:
+        german = (self.hass.config.language or "").startswith("de")
+        return f"{self._entry.title} {'Letztes Klingeln' if german else 'last ring'}"
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_sensor_data()
+        if self._bell.last_ring is None and last is not None and isinstance(last.native_value, datetime):
+            self._bell.last_ring = last.native_value
+
+        @callback
+        def _rang() -> None:
+            self.async_write_ha_state()
+
+        self.async_on_remove(async_dispatcher_connect(self.hass, ring_signal(self._entry.entry_id), _rang))
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self._bell.last_ring
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"glass_cards_doorbell": self._bell.camera, "ring_entity": self._bell.ring}
