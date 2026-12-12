@@ -32,11 +32,13 @@
         "data": {
           "source": "Quelle (Sensor oder Kalender)",
           "horizon": "Zeitraum",
-          "exclude": "Ausblenden (Stichwörter)"
+          "exclude": "Ausblenden (Stichwörter)",
+          "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen"
         },
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
-          "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert."
+          "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert.",
+          "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart."
         }
       },
       "doorbell": {
@@ -78,14 +80,16 @@
           "open_path": "Beim Tippen öffnen (optional)",
           "image": "Kamerabild mitschicken",
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
-          "cooldown": "Mindestabstand zwischen Benachrichtigungen"
+          "cooldown": "Mindestabstand zwischen Benachrichtigungen",
+          "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen"
         },
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
           "exclude": "Kommagetrennt, z. B. „Großbehälter“. Termine, deren Name eines davon enthält, werden ignoriert.",
           "targets": "Companion-Apps und andere Benachrichtigungsdienste. Ohne Auswahl wird niemand benachrichtigt.",
           "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
-          "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus."
+          "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus.",
+          "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart."
         },
         "sections": {
           "notifications": {
