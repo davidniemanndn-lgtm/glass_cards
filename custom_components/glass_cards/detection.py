@@ -32,7 +32,7 @@ from .const import (
     DEFAULT_NOTIFY,
     DETECT_KEYS,
 )
-from .doorbell import Doorbell, signal
+from .doorbell import Doorbell, camera_title, signal
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -158,9 +158,10 @@ class Detection(Doorbell):
     def _message(self, local: str, test: bool, what: str | None) -> str:
         german = (self.hass.config.language or "").startswith("de")
         if test:
-            return f"Test: so sieht die Erkennungs-Benachrichtigung aus ({local} Uhr)." if german else f"Test: this is what the detection notification looks like ({local})."
+            return f"Test: so sieht die Erkennungs-Benachrichtigung der {camera_title(self.hass, self.camera)} aus ({local} Uhr)." if german else f"Test: this is what the detection notification looks like ({local})."
         what = what or ("Bewegung" if german else "Motion")
-        return f"{what} erkannt um {local} Uhr." if german else f"{what} detected at {local}."
+        cam = camera_title(self.hass, self.camera)
+        return f"{what} erkannt an der {cam} um {local} Uhr." if german else f"{what} detected at {cam} at {local}."
 
     def _channel(self) -> str:
         return "Kamera-Erkennung" if (self.hass.config.language or "").startswith("de") else "Camera detection"
