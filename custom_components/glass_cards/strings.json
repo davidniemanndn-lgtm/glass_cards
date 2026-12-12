@@ -9,7 +9,8 @@
           "waste": "Waste pickup source (for Glass Window)",
           "weather": "Weather at the location of a person or device",
           "doorbell": "Doorbell: show rings on the cards and notify devices",
-          "detection": "Camera detection: notify devices about persons, vehicles, animals …"
+          "detection": "Camera detection: notify devices about persons, vehicles, animals …",
+          "snapshot": "Camera preview: load camera images in the background so the cards show a picture right away"
         }
       },
       "weather": {
@@ -91,6 +92,20 @@
           "away_only": "Uses the number of persons in the home zone.",
           "time_from": "With from and until set, notifications come only in this time window (also over midnight, e.g. 22:00 to 06:00)."
         }
+      },
+      "snapshot": {
+        "title": "Camera preview",
+        "description": "Home Assistant fetches a still image of the selected cameras at the chosen interval. Glass Grid shows it as soon as the dashboard opens, until the camera's fresh image has loaded. Every fetch wakes the camera and uses the network, so for battery cameras or remote sites choose a longer interval or a separate entry.",
+        "data": {
+          "name": "Name (optional)",
+          "cameras": "Cameras",
+          "interval": "Interval"
+        },
+        "data_description": {
+          "name": "Empty = \"Camera preview\". Several entries are possible, e.g. one per site with its own interval.",
+          "cameras": "Only these cameras are fetched in the background.",
+          "interval": "Seconds between two fetches (10 to 3600)."
+        }
       }
     },
     "abort": {
@@ -98,7 +113,8 @@
     },
     "error": {
       "no_ring": "No ring entity found on this device. Please choose one.",
-      "no_detection": "This camera has no detection sensors."
+      "no_detection": "This camera has no detection sensors.",
+      "no_cameras": "Please choose at least one camera."
     }
   },
   "options": {
@@ -115,7 +131,9 @@
           "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
           "cooldown": "Minimum gap between notifications",
           "keep_last": "Keep the last known dates if the source fails",
-          "source": "Source (sensor or calendar)"
+          "source": "Source (sensor or calendar)",
+          "cameras": "Cameras",
+          "interval": "Interval"
         },
         "data_description": {
           "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
@@ -124,7 +142,9 @@
           "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
           "cooldown": "Rings within this time trigger only one notification.",
           "keep_last": "If the source delivers no dates (outage, provider error), the dates read last are shown until new ones arrive. They are saved and survive a restart.",
-          "source": "Switch here, e.g. back to the Waste Collection Schedule sensor when it delivers dates again. The entity of this entry stays the same, so cards need no change."
+          "source": "Switch here, e.g. back to the Waste Collection Schedule sensor when it delivers dates again. The entity of this entry stays the same, so cards need no change.",
+          "cameras": "Only these cameras are fetched in the background.",
+          "interval": "Seconds between two fetches (10 to 3600)."
         },
         "sections": {
           "notifications": {
@@ -215,6 +235,10 @@
     "outage_detection": {
       "title": "Camera detection {name}: unavailable",
       "description": "Since {since} the detection sensors `{place}` of **{name}** are unavailable, longer than {minutes} minutes. Detections are not reported.\n\nCheck the camera and its integration. The notice disappears by itself as soon as they are available again."
+    },
+    "outage_snapshot": {
+      "title": "Camera preview {name}: no images",
+      "description": "Since {since} none of the cameras `{place}` of **{name}** delivered an image, longer than {minutes} minutes. The cards keep showing the last stored image.\n\nCheck the cameras and their integration. The notice disappears by itself as soon as images arrive again."
     }
   },
   "entity": {

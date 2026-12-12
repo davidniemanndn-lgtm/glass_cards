@@ -27,6 +27,7 @@ from .const import (
     DOMAIN,
     KIND_DETECTION,
     KIND_DOORBELL,
+    KIND_SNAPSHOT,
     KIND_WEATHER,
     README_OUTAGE,
 )
@@ -97,7 +98,7 @@ class Outage:
         german = (self.hass.config.language or "").startswith("de")
         since = dt_util.as_local(self.last_ok).strftime("%d.%m.%Y %H:%M" if german else "%Y-%m-%d %H:%M")
         kind = self.entry.data.get(CONF_KIND)
-        key = {KIND_WEATHER: "outage_weather", KIND_DOORBELL: "outage_doorbell", KIND_DETECTION: "outage_detection"}.get(kind, "outage_waste")
+        key = {KIND_WEATHER: "outage_weather", KIND_DOORBELL: "outage_doorbell", KIND_DETECTION: "outage_detection", KIND_SNAPSHOT: "outage_snapshot"}.get(kind, "outage_waste")
         ir.async_create_issue(
             self.hass,
             DOMAIN,
