@@ -59,3 +59,13 @@ DEFAULT_URGENT = True
 DEFAULT_IMAGE = True
 DEFAULT_COOLDOWN = 30
 RING_KEYS = ("visitor", "doorbell", "ring", "doorbell_press", "pressed")
+
+# Kamera-Erkennung: Person, Fahrzeug, Tier, Bewegung … melden (eigener Eintrag pro Kamera)
+KIND_DETECTION = "detection"
+CONF_DETECT = "detect"
+CONF_AWAY_ONLY = "away_only"
+CONF_FROM = "time_from"
+CONF_TO = "time_to"
+DEFAULT_DETECT_COOLDOWN = 120
+DEFAULT_DETECT_URGENT = False
+DETECT_KEYS = ("person", "vehicle", "pet", "animal", "dog_cat", "face", "package", "motion", "people", "car")

@@ -33,11 +33,13 @@ from .const import (
     DOMAIN,
     JS_FILES,
     KIND_CARDS,
+    KIND_DETECTION,
     KIND_DOORBELL,
     KIND_WEATHER,
     SIGNAL_DESIGN,
     URL_BASE,
 )
+from .detection import Detection
 from .doorbell import Doorbell
 from .outage import Outage, remove_issue
 
@@ -119,11 +121,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         outage = Outage(hass, entry)
         hass.data.setdefault(DOMAIN, {})[entry.entry_id] = outage
         entry.async_on_unload(outage.start())
-        if entry.data.get(CONF_KIND) == KIND_DOORBELL:
-            bell = Doorbell(hass, entry)
+        if entry.data.get(CONF_KIND) in (KIND_DOORBELL, KIND_DETECTION):
+            # Türklingel bzw. Kamera-Erkennung (gleicher Ablauf, gleicher Schlüssel)
+            bell = Detection(hass, entry) if entry.data.get(CONF_KIND) == KIND_DETECTION else Doorbell(hass, entry)
             hass.data[DOMAIN][f"{entry.entry_id}_doorbell"] = bell
             outage.probe = bell.ring_ok
-            outage.place = bell.ring or "–"
+            outage.place = bell.ring or ", ".join(getattr(bell, "watch", [])) or "–"
             entry.async_on_unload(bell.start())
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     return True
