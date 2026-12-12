@@ -8,7 +8,8 @@
           "cards": "Cards only",
           "waste": "Waste pickup source (for Glass Window)",
           "weather": "Weather at the location of a person or device",
-          "doorbell": "Doorbell: show rings on the cards and notify devices"
+          "doorbell": "Doorbell: show rings on the cards and notify devices",
+          "detection": "Camera detection: notify devices about persons, vehicles, animals …"
         }
       },
       "weather": {
@@ -59,13 +60,45 @@
           "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
           "cooldown": "Rings within this time trigger only one notification."
         }
+      },
+      "detection": {
+        "title": "Camera detection",
+        "description": "Pick the camera. Its detections (e.g. person, vehicle, pet, motion) are offered in the next step.",
+        "data": {
+          "camera": "Camera"
+        }
+      },
+      "detection_setup": {
+        "title": "Camera detection {camera}",
+        "description": "Choose which detections are reported and who gets notified. Conditions are optional.",
+        "data": {
+          "notify_on": "Notify devices when it rings",
+          "targets": "Devices to notify",
+          "open_path": "Open on tap (optional)",
+          "image": "Include camera image",
+          "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
+          "cooldown": "Minimum gap between notifications",
+          "detect": "Report these detections",
+          "away_only": "Only when nobody is home",
+          "time_from": "Only from (optional)",
+          "time_to": "Until (optional)"
+        },
+        "data_description": {
+          "targets": "Companion apps and other notify services. Without a selection nobody is notified.",
+          "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
+          "cooldown": "Rings within this time trigger only one notification.",
+          "detect": "Binary sensors of the camera; on = detected.",
+          "away_only": "Uses the number of persons in the home zone.",
+          "time_from": "With from and until set, notifications come only in this time window (also over midnight, e.g. 22:00 to 06:00)."
+        }
       }
     },
     "abort": {
       "already_configured": "This is already set up."
     },
     "error": {
-      "no_ring": "No ring entity found on this device. Please choose one."
+      "no_ring": "No ring entity found on this device. Please choose one.",
+      "no_detection": "This camera has no detection sensors."
     }
   },
   "options": {
@@ -120,7 +153,11 @@
           "image": "Include camera image",
           "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
           "cooldown": "Minimum gap between notifications",
-          "keep_last": "Keep the last known dates if the source fails"
+          "keep_last": "Keep the last known dates if the source fails",
+          "detect": "Report these detections",
+          "away_only": "Only when nobody is home",
+          "time_from": "Only from (optional)",
+          "time_to": "Until (optional)"
         },
         "data_description": {
           "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
@@ -128,7 +165,10 @@
           "targets": "Companion apps and other notify services. Without a selection nobody is notified.",
           "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
           "cooldown": "Rings within this time trigger only one notification.",
-          "keep_last": "If the source delivers no dates (outage, provider error), the dates read last are shown until new ones arrive. They are saved and survive a restart."
+          "keep_last": "If the source delivers no dates (outage, provider error), the dates read last are shown until new ones arrive. They are saved and survive a restart.",
+          "detect": "Binary sensors of the camera; on = detected.",
+          "away_only": "Uses the number of persons in the home zone.",
+          "time_from": "With from and until set, notifications come only in this time window (also over midnight, e.g. 22:00 to 06:00)."
         },
         "sections": {
           "notifications": {
@@ -163,6 +203,10 @@
     "outage_doorbell": {
       "title": "Doorbell {name}: unavailable",
       "description": "Since {since} the ring entity `{place}` of **{name}** is unavailable, longer than {minutes} minutes. Rings are not detected and nobody is notified.\n\nCheck the camera and its integration. The notice disappears by itself as soon as the entity is available again."
+    },
+    "outage_detection": {
+      "title": "Camera detection {name}: unavailable",
+      "description": "Since {since} the detection sensors `{place}` of **{name}** are unavailable, longer than {minutes} minutes. Detections are not reported.\n\nCheck the camera and its integration. The notice disappears by itself as soon as they are available again."
     }
   },
   "entity": {

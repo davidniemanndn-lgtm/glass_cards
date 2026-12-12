@@ -21,6 +21,13 @@ from .const import (
     DEFAULT_NOTIFY,
     DEFAULT_URGENT,
     KIND_DOORBELL,
+    KIND_DETECTION,
+    CONF_AWAY_ONLY,
+    CONF_DETECT,
+    CONF_FROM,
+    CONF_TO,
+    DEFAULT_DETECT_COOLDOWN,
+    DEFAULT_DETECT_URGENT,
     CONF_EXCLUDE,
     CONF_HORIZON,
     CONF_KEEP_LAST,
@@ -38,7 +45,35 @@ from .const import (
     KIND_WEATHER,
     SECTION_NOTIFY,
 )
+from .detection import default_detection, detection_entities
 from .doorbell import camera_title, find_ring_entity, notify_targets
+
+
+def _detection_schema(hass, camera: str, defaults: dict) -> dict:
+    """Kamera-Erkennung: welche Erkennungen, Benachrichtigung, Bedingungen."""
+    choices = detection_entities(hass, camera)
+    valid = {c["value"] for c in choices}
+    detect = [e for e in defaults.get(CONF_DETECT, default_detection(hass, camera)) if e in valid]
+    schema = {
+        vol.Required(CONF_DETECT, default=detect): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=choices, multiple=True, mode=selector.SelectSelectorMode.LIST)
+        ),
+        **_doorbell_schema(hass, {CONF_URGENT: DEFAULT_DETECT_URGENT, CONF_COOLDOWN: DEFAULT_DETECT_COOLDOWN, **defaults}),
+        vol.Required(CONF_AWAY_ONLY, default=bool(defaults.get(CONF_AWAY_ONLY, False))): selector.BooleanSelector(),
+    }
+    for key in (CONF_FROM, CONF_TO):
+        schema[vol.Optional(key, description={"suggested_value": defaults.get(key)} if defaults.get(key) else None)] = selector.TimeSelector()
+    return schema
+
+
+def _detection_options(user_input: dict) -> dict:
+    out = _doorbell_options(user_input)
+    out[CONF_DETECT] = list(user_input.get(CONF_DETECT, []))
+    out[CONF_AWAY_ONLY] = bool(user_input.get(CONF_AWAY_ONLY, False))
+    for key in (CONF_FROM, CONF_TO):
+        if user_input.get(key):
+            out[key] = str(user_input[key])
+    return out
 
 
 def _doorbell_schema(hass, defaults: dict) -> dict:
@@ -108,10 +143,10 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry) -> bool:
-        return config_entry.data.get(CONF_KIND) in (KIND_WASTE, KIND_WEATHER, KIND_DOORBELL)
+        return config_entry.data.get(CONF_KIND) in (KIND_WASTE, KIND_WEATHER, KIND_DOORBELL, KIND_DETECTION)
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER, KIND_DOORBELL])
+        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER, KIND_DOORBELL, KIND_DETECTION])
 
     async def async_step_import(self, import_data=None):
         """Karten-Eintrag automatisch anlegen (trägt die zentralen Einstellungen)."""
@@ -172,6 +207,38 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="doorbell", data_schema=schema, errors=errors)
 
+    async def async_step_detection(self, user_input=None):
+        """Kamera-Erkennung: erst die Kamera wählen."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            camera = user_input[CONF_CAMERA]
+            if not detection_entities(self.hass, camera):
+                errors[CONF_CAMERA] = "no_detection"
+            else:
+                await self.async_set_unique_id(f"detection_{camera}")
+                self._abort_if_unique_id_configured()
+                self._camera = camera
+                return await self.async_step_detection_setup()
+        schema = vol.Schema({vol.Required(CONF_CAMERA): selector.EntitySelector(selector.EntitySelectorConfig(domain="camera"))})
+        return self.async_show_form(step_id="detection", data_schema=schema, errors=errors)
+
+    async def async_step_detection_setup(self, user_input=None):
+        """Kamera-Erkennung: Erkennungen, Geräte und Bedingungen."""
+        camera = self._camera
+        if user_input is not None:
+            german = (self.hass.config.language or "").startswith("de")
+            name = camera_title(self.hass, camera)
+            return self.async_create_entry(
+                title=f"{name} Erkennung" if german else f"{name} detection",
+                data={CONF_KIND: KIND_DETECTION, CONF_CAMERA: camera},
+                options=_detection_options(user_input),
+            )
+        return self.async_show_form(
+            step_id="detection_setup",
+            data_schema=vol.Schema(_detection_schema(self.hass, camera, {})),
+            description_placeholders={"camera": camera_title(self.hass, camera)},
+        )
+
     async def async_step_waste(self, user_input=None):
         if user_input is not None:
             source = user_input[CONF_SOURCE]
@@ -211,7 +278,7 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None):
         # Türklingel: erst ein Menü (Einstellungen oder Test-Benachrichtigung)
-        if self.config_entry.data.get(CONF_KIND) == KIND_DOORBELL:
+        if self.config_entry.data.get(CONF_KIND) in (KIND_DOORBELL, KIND_DETECTION):
             return self.async_show_menu(step_id="init", menu_options=["settings", "test"])
         return await self.async_step_settings(user_input)
 
@@ -228,12 +295,17 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
     async def async_step_settings(self, user_input=None):
         waste = self.config_entry.data.get(CONF_KIND) == KIND_WASTE
         bell = self.config_entry.data.get(CONF_KIND) == KIND_DOORBELL
+        detect = self.config_entry.data.get(CONF_KIND) == KIND_DETECTION
         current = dict(self.config_entry.options)
         if user_input is not None:
             notify = user_input.get(SECTION_NOTIFY, {})
             data = {**current}
             if bell:
                 data.update(_doorbell_options(user_input))
+            if detect:
+                for key in (CONF_FROM, CONF_TO):
+                    data.pop(key, None)
+                data.update(_detection_options(user_input))
             if waste:
                 data[CONF_HORIZON] = int(user_input[CONF_HORIZON])
                 data[CONF_EXCLUDE] = user_input.get(CONF_EXCLUDE, "")
@@ -241,6 +313,9 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
             data[CONF_OUTAGE_ISSUE] = bool(notify.get(CONF_OUTAGE_ISSUE, DEFAULT_OUTAGE_ISSUE))
             data[CONF_OUTAGE_MINUTES] = int(notify.get(CONF_OUTAGE_MINUTES, DEFAULT_OUTAGE_MINUTES))
             return self.async_create_entry(data=data)
-        schema = _options_schema(current).schema if waste else _doorbell_schema(self.hass, current) if bell else {}
-        step = "settings" if bell else "init"
+        if detect:
+            schema = _detection_schema(self.hass, self.config_entry.data[CONF_CAMERA], current)
+        else:
+            schema = _options_schema(current).schema if waste else _doorbell_schema(self.hass, current) if bell else {}
+        step = "settings" if bell or detect else "init"
         return self.async_show_form(step_id=step, data_schema=vol.Schema({**schema, **_notify_section(current)}))

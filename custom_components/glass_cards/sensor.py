@@ -39,10 +39,11 @@ from .const import (
     DEFAULT_NIGHT_MODE,
     DOMAIN,
     KIND_CARDS,
+    KIND_DETECTION,
     KIND_DOORBELL,
     SIGNAL_DESIGN,
 )
-from .doorbell import Doorbell, signal as ring_signal
+from .doorbell import Doorbell, camera_title, signal as ring_signal
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -101,7 +102,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if entry.data.get(CONF_KIND) == KIND_CARDS:
         async_add_entities([DesignSensor(entry)])
         return
-    if entry.data.get(CONF_KIND) == KIND_DOORBELL:
+    if entry.data.get(CONF_KIND) in (KIND_DOORBELL, KIND_DETECTION):
         async_add_entities([LastRingSensor(hass.data[DOMAIN][f"{entry.entry_id}_doorbell"], entry)])
         return
     async_add_entities([NextPickupSensor(hass, entry)])
@@ -341,7 +342,9 @@ class LastRingSensor(RestoreSensor):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_should_poll = False
     _attr_has_entity_name = False
-    _attr_icon = "mdi:doorbell-video"
+    @property
+    def icon(self) -> str:
+        return "mdi:cctv" if self._bell.kind == "detection" else "mdi:doorbell-video"
 
     def __init__(self, bell: Doorbell, entry: ConfigEntry) -> None:
         self._bell = bell
@@ -351,12 +354,17 @@ class LastRingSensor(RestoreSensor):
     @property
     def name(self) -> str:
         german = (self.hass.config.language or "").startswith("de")
+        if self._bell.kind == "detection":
+            return f"{camera_title(self.hass, self._bell.camera)} {'Letzte Erkennung' if german else 'last detection'}"
         return f"{self._entry.title} {'Letztes Klingeln' if german else 'last ring'}"
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_sensor_data()
         if self._bell.last_ring is None and last is not None and isinstance(last.native_value, datetime):
             self._bell.last_ring = last.native_value
+        if self._bell.kind == "detection" and (old := await self.async_get_last_state()) is not None:
+            self._bell.last_what = old.attributes.get("detection")
+            self._bell.last_entity = old.attributes.get("detection_entity")
 
         @callback
         def _rang() -> None:
@@ -370,4 +378,6 @@ class LastRingSensor(RestoreSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        if self._bell.kind == "detection":
+            return {"glass_cards_detection": self._bell.camera, "detection": self._bell.last_what, "detection_entity": self._bell.last_entity}
         return {"glass_cards_doorbell": self._bell.camera, "ring_entity": self._bell.ring}

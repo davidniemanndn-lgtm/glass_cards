@@ -8,7 +8,8 @@
           "cards": "Nur die Karten",
           "waste": "Müllabfuhr-Quelle (für Glass Window)",
           "weather": "Wetter am Standort einer Person oder eines Geräts",
-          "doorbell": "Türklingel: Klingeln auf den Karten zeigen und Geräte benachrichtigen"
+          "doorbell": "Türklingel: Klingeln auf den Karten zeigen und Geräte benachrichtigen",
+          "detection": "Kamera-Erkennung: Geräte bei Person, Fahrzeug, Tier … benachrichtigen"
         }
       },
       "weather": {
@@ -59,13 +60,45 @@
           "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
           "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus."
         }
+      },
+      "detection": {
+        "title": "Kamera-Erkennung",
+        "description": "Wähle die Kamera. Ihre Erkennungen (z. B. Person, Fahrzeug, Haustier, Bewegung) stehen im nächsten Schritt zur Auswahl.",
+        "data": {
+          "camera": "Kamera"
+        }
+      },
+      "detection_setup": {
+        "title": "Kamera-Erkennung {camera}",
+        "description": "Wähle, welche Erkennungen gemeldet werden und wer benachrichtigt wird. Die Bedingungen sind optional.",
+        "data": {
+          "notify_on": "Beim Klingeln Geräte benachrichtigen",
+          "targets": "Diese Geräte benachrichtigen",
+          "open_path": "Beim Tippen öffnen (optional)",
+          "image": "Kamerabild mitschicken",
+          "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
+          "cooldown": "Mindestabstand zwischen Benachrichtigungen",
+          "detect": "Diese Erkennungen melden",
+          "away_only": "Nur wenn niemand zu Hause ist",
+          "time_from": "Nur von (optional)",
+          "time_to": "Bis (optional)"
+        },
+        "data_description": {
+          "targets": "Companion-Apps und andere Benachrichtigungsdienste. Ohne Auswahl wird niemand benachrichtigt.",
+          "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
+          "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus.",
+          "detect": "Binärsensoren der Kamera; an = erkannt.",
+          "away_only": "Richtet sich nach der Zahl der Personen in der Zone „Zuhause“.",
+          "time_from": "Sind von und bis gesetzt, kommen Benachrichtigungen nur in diesem Zeitraum (auch über Mitternacht, z. B. 22:00 bis 06:00)."
+        }
       }
     },
     "abort": {
       "already_configured": "Das ist schon eingerichtet."
     },
     "error": {
-      "no_ring": "An diesem Gerät wurde keine Klingel-Entität gefunden. Bitte selbst auswählen."
+      "no_ring": "An diesem Gerät wurde keine Klingel-Entität gefunden. Bitte selbst auswählen.",
+      "no_detection": "Diese Kamera hat keine Erkennungs-Sensoren."
     }
   },
   "options": {
@@ -120,7 +153,11 @@
           "image": "Kamerabild mitschicken",
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
           "cooldown": "Mindestabstand zwischen Benachrichtigungen",
-          "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen"
+          "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen",
+          "detect": "Diese Erkennungen melden",
+          "away_only": "Nur wenn niemand zu Hause ist",
+          "time_from": "Nur von (optional)",
+          "time_to": "Bis (optional)"
         },
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
@@ -128,7 +165,10 @@
           "targets": "Companion-Apps und andere Benachrichtigungsdienste. Ohne Auswahl wird niemand benachrichtigt.",
           "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
           "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus.",
-          "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart."
+          "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart.",
+          "detect": "Binärsensoren der Kamera; an = erkannt.",
+          "away_only": "Richtet sich nach der Zahl der Personen in der Zone „Zuhause“.",
+          "time_from": "Sind von und bis gesetzt, kommen Benachrichtigungen nur in diesem Zeitraum (auch über Mitternacht, z. B. 22:00 bis 06:00)."
         },
         "sections": {
           "notifications": {
@@ -163,6 +203,10 @@
     "outage_doorbell": {
       "title": "Türklingel {name}: nicht erreichbar",
       "description": "Seit {since} ist die Klingel-Entität `{place}` von **{name}** nicht erreichbar, länger als {minutes} Minuten. Klingeln wird nicht erkannt und niemand benachrichtigt.\n\nPrüfe die Kamera und ihre Integration. Die Meldung verschwindet von selbst, sobald die Entität wieder erreichbar ist."
+    },
+    "outage_detection": {
+      "title": "Kamera-Erkennung {name}: nicht erreichbar",
+      "description": "Seit {since} sind die Erkennungs-Sensoren `{place}` von **{name}** nicht erreichbar, länger als {minutes} Minuten. Erkennungen werden nicht gemeldet.\n\nPrüfe die Kamera und ihre Integration. Die Meldung verschwindet von selbst, sobald sie wieder erreichbar sind."
     }
   },
   "entity": {

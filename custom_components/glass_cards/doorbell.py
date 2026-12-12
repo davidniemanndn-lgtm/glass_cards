@@ -94,6 +94,10 @@ def notify_targets(hass: HomeAssistant) -> list[dict[str, str]]:
 class Doorbell:
     """Beobachtet die Klingel-Entität eines Eintrags."""
 
+    kind = "doorbell"
+    default_urgent = DEFAULT_URGENT
+    default_cooldown = DEFAULT_COOLDOWN
+
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
@@ -135,7 +139,7 @@ class Doorbell:
         async_dispatcher_send(self.hass, signal(self.entry.entry_id))
         if not self.opt(CONF_NOTIFY, DEFAULT_NOTIFY):
             return
-        cooldown = int(self.opt(CONF_COOLDOWN, DEFAULT_COOLDOWN))
+        cooldown = int(self.opt(CONF_COOLDOWN, self.default_cooldown))
         if self._last_notify and (when - self._last_notify).total_seconds() < cooldown:
             return
         self._last_notify = when
@@ -150,14 +154,20 @@ class Doorbell:
             await self._send(target, now, test=True)
         return targets
 
-    async def _send(self, target: str, when: datetime, test: bool = False) -> None:
+    def _message(self, local: str, test: bool, what: str | None) -> str:
         german = (self.hass.config.language or "").startswith("de")
+        if test:
+            return f"Test: so sieht die Klingel-Benachrichtigung aus ({local} Uhr)." if german else f"Test: this is what the doorbell notification looks like ({local})."
+        return f"Es hat um {local} Uhr geklingelt." if german else f"Someone rang at {local}."
+
+    def _channel(self) -> str:
+        return "Türklingel" if (self.hass.config.language or "").startswith("de") else "Doorbell"
+
+    async def _send(self, target: str, when: datetime, test: bool = False, what: str | None = None) -> None:
         title = self.entry.title
         local = dt_util.as_local(when).strftime("%H:%M")
-        message = f"Es hat um {local} Uhr geklingelt." if german else f"Someone rang at {local}."
-        if test:
-            message = f"Test: so sieht die Klingel-Benachrichtigung aus ({local} Uhr)." if german else f"Test: this is what the doorbell notification looks like ({local})."
-        data: dict = {"tag": f"glass_doorbell_{self.entry.entry_id}", "group": "glass_doorbell"}
+        message = self._message(local, test, what)
+        data: dict = {"tag": f"glass_{self.kind}_{self.entry.entry_id}", "group": f"glass_{self.kind}"}
         if self.opt(CONF_IMAGE, DEFAULT_IMAGE):
             data["image"] = f"/api/camera_proxy/{self.camera}"
             data["entity_id"] = self.camera
@@ -165,11 +175,11 @@ class Doorbell:
         if path:
             data["url"] = path
             data["clickAction"] = path
-        if self.opt(CONF_URGENT, DEFAULT_URGENT):
+        if self.opt(CONF_URGENT, self.default_urgent):
             data["push"] = {"interruption-level": "time-sensitive"}
             data["priority"] = "high"
             data["ttl"] = 0
-            data["channel"] = "Türklingel" if german else "Doorbell"
+        data["channel"] = self._channel()
         try:
             await self.hass.services.async_call(
                 "notify", target, {"title": title, "message": message, "data": data}, blocking=True
