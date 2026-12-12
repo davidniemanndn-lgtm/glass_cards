@@ -103,8 +103,52 @@
               "outage_minutes": "The notice appears only after no new data arrived for this long (default 180)."
             }
           }
+        },
+        "menu_options": {
+          "settings": "Settings",
+          "test": "Send test notification"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "horizon": "Look-ahead",
+          "exclude": "Ignore (keywords)",
+          "notify_on": "Notify devices when it rings",
+          "targets": "Devices to notify",
+          "open_path": "Open on tap (optional)",
+          "image": "Include camera image",
+          "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
+          "cooldown": "Minimum gap between notifications",
+          "keep_last": "Keep the last known dates if the source fails"
+        },
+        "data_description": {
+          "horizon": "Pickups up to this many days ahead are collected. The card shows its own window out of these.",
+          "exclude": "Comma separated, e.g. \"bulk\". Pickups whose name contains one of them are ignored.",
+          "targets": "Companion apps and other notify services. Without a selection nobody is notified.",
+          "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
+          "cooldown": "Rings within this time trigger only one notification.",
+          "keep_last": "If the source delivers no dates (outage, provider error), the dates read last are shown until new ones arrive. They are saved and survive a restart."
+        },
+        "sections": {
+          "notifications": {
+            "name": "Notifications",
+            "description": "Repair issue under Settings → Repairs when no new data arrives for a while. It disappears by itself as soon as data is back.",
+            "data": {
+              "outage_issue": "Repair issue on outage",
+              "outage_minutes": "Delay before the notice (minutes)"
+            },
+            "data_description": {
+              "outage_minutes": "The notice appears only after no new data arrived for this long (default 180)."
+            }
+          }
         }
       }
+    },
+    "abort": {
+      "test_sent": "Test notification sent to: {targets}",
+      "test_none": "No devices are selected. Choose them under Settings first.",
+      "not_loaded": "The doorbell is not loaded right now. Check the entry."
     }
   },
   "issues": {
