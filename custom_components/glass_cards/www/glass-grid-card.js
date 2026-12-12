@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.53";
+  const VERSION = "2026.12.55";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -34,14 +34,16 @@
   };
 
   /* Glass-Pop-up für Kameras: Livebild plus Knöpfe der Kamera (Sprechen, Ton, Sirene, Licht, Schnellantwort) */
-  const camPopup = (getHass, entity, hide = [], noLabel = false, order = []) => {
+  // Laufende Sirenen seitenweit merken (Ende + Abschalt-Timer), damit ein neu geöffnetes Pop-up sie wieder anzeigt
+  const SIREN_RUN = {};
+  const camPopup = (getHass, entity, hide = [], noLabel = false, order = [], sirenSafe = false) => {
     const off = (k) => Array.isArray(hide) && hide.includes(k);
     const hass = getHass();
     if (!hass || !hass.states[entity]) return;
     const de = isDe(hass);
     const T = de
-      ? { talk: "Sprechen", talk_on: "Beenden", sound: "Ton", siren: "Sirene", siren_arm: "Nochmal tippen, um die Sirene auszulösen", siren_off: "Sirene aus", siren_running: "Sirene läuft (höchstens 15 s) – zum Ausschalten tippen", light: "Licht", reply: "Antwort", full: "Vollbild", more: "Details", close: "Schließen", talk_https: "Sprechen geht nur über eine sichere Verbindung (https://, z. B. über deine externe Adresse oder die App).", talk_na: "Gegensprechen ist erst möglich, wenn das Livebild läuft." }
-      : { talk: "Talk", talk_on: "Stop", sound: "Sound", siren: "Siren", siren_arm: "Tap again to sound the siren", siren_off: "Siren off", siren_running: "Siren sounding (15 s max) – tap to stop", light: "Light", reply: "Reply", full: "Full screen", more: "Details", close: "Close", talk_https: "Talking needs a secure connection (https://, e.g. your external address or the app).", talk_na: "Talking works once the live image is running." };
+      ? { talk: "Sprechen", talk_on: "Beenden", sound: "Ton", siren: "Sirene", siren_arm: "Nochmal tippen, um die Sirene auszulösen", siren_off: "Sirene aus", siren_running: (n) => `Sirene läuft noch ${n} s – zum Ausschalten tippen`, light: "Licht", reply: "Antwort", full: "Vollbild", more: "Details", close: "Schließen", talk_https: "Sprechen geht nur über eine sichere Verbindung (https://, z. B. über deine externe Adresse oder die App).", talk_na: "Gegensprechen ist erst möglich, wenn das Livebild läuft." }
+      : { talk: "Talk", talk_on: "Stop", sound: "Sound", siren: "Siren", siren_arm: "Tap again to sound the siren", siren_off: "Siren off", siren_running: (n) => `Siren sounding for ${n} s more – tap to stop`, light: "Light", reply: "Reply", full: "Full screen", more: "Details", close: "Close", talk_https: "Talking needs a secure connection (https://, e.g. your external address or the app).", talk_na: "Talking works once the live image is running." };
     const root = document.querySelector("home-assistant")?.shadowRoot || document.body;
     root.querySelector(".gc-campop")?.remove();
     const dev = hass.entities?.[entity]?.device_id;
@@ -64,6 +66,8 @@
       .gc-campop.nolbl .cl { display: none; }
       .gc-campop.nolbl .bar { padding: 16px 8px 16px; }
       .gc-campop .ci { width: clamp(38px, 11vw, 52px); height: clamp(38px, 11vw, 52px); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #38bdf8; border: 1px solid rgba(56,189,248,0.55); background: radial-gradient(circle, rgba(56,189,248,0.14), rgba(56,189,248,0.04)); box-shadow: 0 0 14px rgba(56,189,248,0.25); --mdc-icon-size: clamp(18px, 5.4vw, 24px); transition: background .2s, color .2s; }
+      .gc-campop .ci { position: relative; }
+      .gc-campop .cnt { position: absolute; top: -4px; right: -6px; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 8px rgba(239,68,68,0.6); }
       .gc-campop .cb.on .ci { background: #38bdf8; color: #0b1220; }
       .gc-campop .cb.warn .ci { color: #ef4444; border-color: rgba(239,68,68,0.7); box-shadow: 0 0 16px rgba(239,68,68,0.45); }
       .gc-campop .cb.warn.on .ci { background: #ef4444; color: #fff; }
@@ -119,21 +123,40 @@
     // Sirene: erst scharf machen, dann auslösen
     (off("siren") ? [] : pick("siren")).forEach((id) => {
       // Reolink & Co. melden keinen Zustand ("unbekannt"): Ein/Aus deshalb selbst merken, Dauer begrenzen
-      let armed = 0, sounding = false, stopT = null;
+      let armed = 0, sounding = false, cntT = null;
       const DUR = 15;
-      const setOn = (el, on) => {
+      const setOn = (el, on, endAt) => {
         sounding = on;
         el.dataset.local = "1";
         el.classList.toggle("on", on);
         el.querySelector(".cl").textContent = on ? T.siren_off : T.siren;
         el.title = on ? T.siren_off : T.siren;
         el.querySelector("ha-icon").setAttribute("icon", on ? "mdi:alarm-light-off" : "mdi:alarm-light");
+        clearInterval(cntT);
+        el.querySelector(".cnt")?.remove();
+        if (on) {
+          const end = endAt || Date.now() + DUR * 1000;
+          const badge = document.createElement("span");
+          badge.className = "cnt";
+          el.querySelector(".ci").appendChild(badge);
+          const upd = () => {
+            if (!el.isConnected) { clearInterval(cntT); return; }
+            const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+            badge.textContent = String(left);
+            say(T.siren_running(left));
+          };
+          upd();
+          cntT = setInterval(upd, 250);
+        }
       };
-      btn(id, "mdi:alarm-light", T.siren, (el) => {
+      const stopRun = () => { clearTimeout(SIREN_RUN[id]?.stopT); delete SIREN_RUN[id]; };
+      const sb = btn(id, "mdi:alarm-light", T.siren, (el) => {
         const h = getHass();
         if (sounding || h?.states[id]?.state === "on") {
+          // zweimal senden: manche Kameras setzen den ersten Befehl verzögert oder gar nicht um
           h?.callService("siren", "turn_off", { entity_id: id });
-          clearTimeout(stopT);
+          setTimeout(() => getHass()?.callService("siren", "turn_off", { entity_id: id }), 1500);
+          stopRun();
           setOn(el, false);
           say("");
           return;
@@ -142,16 +165,20 @@
           const sup = Number(h?.states[id]?.attributes?.supported_features) || 0;
           h?.callService("siren", "turn_on", { entity_id: id, ...(sup & 16 ? { duration: DUR } : {}) });
           armed = 0;
-          setOn(el, true);
-          say(T.siren_running);
-          clearTimeout(stopT);
-          stopT = setTimeout(() => { setOn(el, false); say(""); }, DUR * 1000);
+          stopRun();
+          const end = Date.now() + DUR * 1000;
+          setOn(el, true, end);
+          SIREN_RUN[id] = { end, stopT: setTimeout(() => { getHass()?.callService("siren", "turn_off", { entity_id: id }); delete SIREN_RUN[id]; if (el.isConnected) { setOn(el, false); say(""); } }, DUR * 1000 + 500) };
           return;
         }
+        // Option: Zustand unbekannt -> erstes Tippen schaltet vorsorglich aus (falls sie doch läuft)
+        if (sirenSafe && h?.states[id]?.state !== "off") h?.callService("siren", "turn_off", { entity_id: id });
         armed = Date.now();
         say(T.siren_arm);
         setTimeout(() => { if (armed && Date.now() - armed >= 4000) say(""); }, 4100);
       }, "warn");
+      // läuft sie noch von vorhin (Pop-up war zu)? Dann wieder als „an“ mit Restzeit zeigen
+      if (sb && SIREN_RUN[id]?.end > Date.now()) setOn(sb, true, SIREN_RUN[id].end);
     });
     // Platz fuer "Sprechen" (kommt asynchron, steht hinter Ton und Licht); die Sirene steht vorne
     // Ton an/aus
@@ -200,6 +227,7 @@
     const onKey = (e) => { if (e.key === "Escape") close(); };
     const close = () => {
       clearInterval(iv);
+      ov.querySelectorAll(".cnt").forEach((c) => c.remove());
       document.removeEventListener("keydown", onKey);
       if (talking && typeof s.toggleMicrophone === "function") { try { s.toggleMicrophone(); } catch (e) { /* egal */ } }
       ov.remove();
@@ -1499,7 +1527,7 @@
             e.stopPropagation();
             if (Date.now() - (slot._camT || 0) < 600) return;
             slot._camT = Date.now();
-            camPopup(() => this._hass, it.card.entity, it.cam_hide || [], !!it.cam_nolabel, it.cam_order || []);
+            camPopup(() => this._hass, it.card.entity, it.cam_hide || [], !!it.cam_nolabel, it.cam_order || [], !!it.cam_siren_safe);
           };
           slot.onclick = open;
           if (!slot._camA) { slot._camA = true; slot.addEventListener("action", (e) => { if (!e.detail || e.detail.action === "tap") open(e); }); }
@@ -1610,7 +1638,7 @@
       graph_ranges: [["1", "1 Stunde"], ["6", "6 Stunden"], ["12", "12 Stunden"], ["24", "1 Tag"], ["48", "2 Tage"], ["168", "1 Woche"], ["720", "1 Monat"]],
       graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von", gauge_max: "Füllstand bis", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (°C)", mold_above: "Schimmel-Warnung ab (%)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
-      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel", cam_hide: "Knöpfe ausblenden (nur vorhandene werden gezeigt)", cam_nolabel: "Beschriftung der Knöpfe ausblenden (nur Symbole)", cam_order: "Reihenfolge der Knöpfe (zum Verschieben ziehen)", cam_btns: [["siren", "Sirene"], ["sound", "Ton"], ["light", "Licht"], ["talk", "Sprechen"], ["reply", "Antwort"], ["full", "Vollbild"], ["more", "Details"]],
+      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel", cam_hide: "Knöpfe ausblenden (nur vorhandene werden gezeigt)", cam_nolabel: "Beschriftung der Knöpfe ausblenden (nur Symbole)", cam_siren_safe: "Sirene: erstes Tippen schaltet vorsorglich aus (falls ihr Zustand unbekannt ist)", cam_order: "Reihenfolge der Knöpfe (zum Verschieben ziehen)", cam_btns: [["siren", "Sirene"], ["sound", "Ton"], ["light", "Licht"], ["talk", "Sprechen"], ["reply", "Antwort"], ["full", "Vollbild"], ["more", "Details"]],
       spacer_style: "Darstellung des Trenners", space_above: "Abstand oben (px, negativ = näher)", space_below: "Abstand unten (px, negativ = näher)", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
       look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
@@ -1627,7 +1655,7 @@
       graph_ranges: [["1", "1 hour"], ["6", "6 hours"], ["12", "12 hours"], ["24", "1 day"], ["48", "2 days"], ["168", "1 week"], ["720", "1 month"]],
       graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from", gauge_max: "Gauge to", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
-      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target", cam_hide: "Hide buttons (only available ones are shown)", cam_nolabel: "Hide button labels (icons only)", cam_order: "Button order (drag to move)", cam_btns: [["siren", "Siren"], ["sound", "Sound"], ["light", "Light"], ["talk", "Talk"], ["reply", "Reply"], ["full", "Full screen"], ["more", "Details"]],
+      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target", cam_hide: "Hide buttons (only available ones are shown)", cam_nolabel: "Hide button labels (icons only)", cam_siren_safe: "Siren: first tap turns it off as a precaution (when its state is unknown)", cam_order: "Button order (drag to move)", cam_btns: [["siren", "Siren"], ["sound", "Sound"], ["light", "Light"], ["talk", "Talk"], ["reply", "Reply"], ["full", "Full screen"], ["more", "Details"]],
       spacer_style: "Spacer style", space_above: "Space above (px, negative = closer)", space_below: "Space below (px, negative = closer)", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
       look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
@@ -1698,6 +1726,7 @@
           if (cf.cam_tap === "glass") sc.push({ name: "cam_hide", selector: { select: { multiple: true, mode: "list", options: this._l.cam_btns.map(([value, label]) => ({ value, label })) } } });
           if (cf.cam_tap === "glass") sc.push({ name: "cam_order", selector: { select: { multiple: true, reorder: true, mode: "dropdown", options: this._l.cam_btns.map(([value, label]) => ({ value, label })) } } });
           if (cf.cam_tap === "glass") sc.push({ name: "cam_nolabel", selector: { boolean: {} } });
+          if (cf.cam_tap === "glass") sc.push({ name: "cam_siren_safe", selector: { boolean: {} } });
         }
         return sc;
       }
