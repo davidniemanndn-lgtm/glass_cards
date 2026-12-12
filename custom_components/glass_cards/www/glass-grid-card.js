@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.69";
+  const VERSION = "2026.12.70";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -1789,11 +1789,6 @@
         if (w._gcKey !== key) { w._gcKey = key; try { w.setConfig(cw); } catch (e) { /* noch nicht geladen */ } }
         if (this._hass) w.hass = this._hass;
         slot.appendChild(w);
-        // Kamera-Vorschau: gespeichertes Hintergrundbild zeigen, bis das Bild der Kamera da ist (einmal je Kartenelement)
-        if (isCam(it.card) && it.card.entity && it.cam_cache !== false && !w._gcSnap && this._hass) {
-          w._gcSnap = true;
-          setTimeout(() => snapCover(this._hass, it.card.entity, slot, w, it.card.fit_mode), 60);
-        }
       });
       this.shadowRoot.querySelectorAll(".win[data-g]").forEach((slot) => {
         const i = Number(slot.dataset.g);
@@ -1828,6 +1823,11 @@
         }
         if (this._hass) w.hass = this._hass;
         slot.appendChild(w);
+        // Kamera-Vorschau: gespeichertes Hintergrundbild zeigen, bis das Bild der Kamera da ist (einmal je Kartenelement)
+        if (isCam(it.card) && it.card.entity && it.cam_cache !== false && !w._gcSnap && this._hass) {
+          w._gcSnap = true;
+          setTimeout(() => snapCover(this._hass, it.card.entity, slot, w, it.card.fit_mode), 60);
+        }
         if (it.cam_popup === "glass" && it.card?.entity) {
           // Tippen: am Handy unterdrückt der HA-Aktions-Handler den Klick, daher auch auf sein "action"-Ereignis hören
           const open = (e) => {
