@@ -257,6 +257,19 @@ Any Home Assistant card (camera stream, thermostat, cards from other integration
 - **Cameras** (picture card with a camera): choose *Live stream* or *Still image*, and on tap either a *pop-up with the live image*, a *Glass pop-up with buttons* (talk if the camera supports two-way audio and the page is opened via https, sound, floodlight, siren with a second tap to confirm, a 15 s countdown and a tap to stop it again; the countdown is shown again if you reopen the pop-up, quick replies, full screen, details) or *go to a dashboard*. Buttons you don't need can be hidden with *Hide buttons*, their order changed by dragging in *Button order*, and their labels hidden. The option *Siren: first tap turns it off as a precaution* (off by default) sends an extra *off* on the first tap, for sirens that do not report their state.
 - **Doorbells** (a camera whose device has a ring entity, e.g. Reolink *Visitor* or an event entity of class *doorbell*): the Glass pop-up gets a green *phone* button that starts talking with sound on, and a red *hang up* that ends both. After a ring the phone button blinks, and the camera tile shows a green pulsing frame with a bell and the time of the ring. Both can be switched off, the duration is adjustable (default 5 minutes), and the phone button can be hidden or moved like the others. The phone button can be normal, large in the middle of the button row, or large and centered below the row. Optionally the pop-up opens by itself when the dashboard is opened after a ring (once per ring). An optional *door opener* entity (lock, button, switch or script) adds a *Open door* button, by default with a second tap to confirm. A *picture quality* button switches between the camera's streams (Reolink: smooth = SD, HQ = HD, auto = adaptive); each device remembers the choice, and the chosen quality is shown briefly in the picture. *Full screen* uses the video's own full screen on iPhone, or fills the screen with the pop-up where neither is possible.
 
+### Glass Vacuum (robot vacuum control)
+
+`custom:glass-vacuum-card` controls one `vacuum` entity: state, battery, current phase and charge state, a clear error banner (operational error or low battery), buttons for start/resume, pause, stop, return to dock and locate, the cleaning-mode select as chips, and optional room buttons that call `vacuum.clean_area` with HA areas (second tap needed by default). Related entities are found on the robot's device automatically and can be set by hand. User permissions follow the shared standard (`visible_users`/`visible_mode`, `restricted_users` with `restricted_mode: view`).
+
+The card can be embedded in Glass Grid like any card. Glass Grid buttons and Glass Button get the extra tap/hold action "Robot vacuum controls in a Glass pop-up" when their entity is a `vacuum`; the default action is unchanged.
+
+```yaml
+type: custom:glass-vacuum-card
+entity: vacuum.robot
+rooms: [kitchen, hallway]   # optional, HA area ids
+buttons: [start, pause, stop, home, locate]   # optional, default all
+```
+
 ### Camera preview (background images)
 
 Without it, a camera tile stays empty until the camera has delivered a fresh image (over VPN or mobile data this can take a few seconds). Add the Glass Cards entry **Camera preview** (*Settings → Devices & services → Add integration → Glass Cards*), choose the cameras and an interval (default 60 s). Home Assistant then fetches a still image of these cameras in the background and keeps the last one, also across restarts.

@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.70";
+  const VERSION = "2026.12.71";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -984,8 +984,8 @@
   const buttonSchema = (it, hass, l, spanMax, vp) => {
     const tap = effTap(it);
     const hold = it.hold_action || "none";
-    const acts = l.acts.map(([value, label]) => ({ value, label }));
     const dom = String(it.entity || "").split(".")[0];
+    const acts = [...l.acts, ...(dom === "vacuum" || tap === "vacuum" || hold === "vacuum" ? [["vacuum", l.act_vacuum]] : [])].map(([value, label]) => ({ value, label }));
     const sec = (name, schema, expanded = true) => ({ type: "expandable", name, flatten: true, expanded, schema });
     const look = [
       { type: "grid", name: "", schema: [
@@ -1888,6 +1888,7 @@
       if (!act) act = kind === "hold" ? "none" : it.navigation_path ? "navigate" : it.entity ? "more-info" : "none";
       if (act === "none") return;
       if (act === "more-info" && it.entity) { this._moreInfo(it.entity); return; }
+      if (act === "vacuum" && it.entity) { vacPopup(() => this._hass, { entity: it.entity, name: it.name || "", card_style: this._config?.card_style }); return; }
       if (act === "toggle" && it.entity) { this._toggle(it); return; }
       if (act === "navigate") {
         const path = it.navigation_path;
@@ -1936,7 +1937,7 @@
   const EL = {
     de: {
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Beim Tippen", hold_action: "Beim Gedrückthalten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", acts: [["navigate", "Navigieren zu Dashboard oder Link"], ["toggle", "Entität schalten (an/aus)"], ["more-info", "Details der Entität öffnen"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
+      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Beim Tippen", hold_action: "Beim Gedrückthalten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", act_vacuum: "Saugroboter-Steuerung im Glass-Pop-up", acts: [["navigate", "Navigieren zu Dashboard oder Link"], ["toggle", "Entität schalten (an/aus)"], ["more-info", "Details der Entität öffnen"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", group_title: "Bezeichnung",
       helpers: { name: "Leer = Name der Entität", room_type: "Bestimmt Idealbereich (grün) und Schimmel-Grenze", icon: "Leer = Symbol der Entität", span: "Leer = 1 Spalte", value_entity: "Leer = kein Messwert",
         gauge_min: "Leer = automatisch passend zur Einheit (°C −20, % 0, W 0)", gauge_max: "Leer = automatisch passend zur Einheit (°C 40, % 100, W 1000)",
@@ -1953,7 +1954,7 @@
     },
     en: {
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_title: "Night color (after sunset)", tap_action: "On tap", hold_action: "On hold", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", acts: [["navigate", "Go to dashboard or link"], ["toggle", "Switch the entity (on/off)"], ["more-info", "Open entity details"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
+      night_title: "Night color (after sunset)", tap_action: "On tap", hold_action: "On hold", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", act_vacuum: "Robot vacuum controls in a Glass pop-up", acts: [["navigate", "Go to dashboard or link"], ["toggle", "Switch the entity (on/off)"], ["more-info", "Open entity details"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", group_title: "Label",
       helpers: { name: "Empty = entity name", room_type: "Sets the ideal range (green) and the mold limit", icon: "Empty = entity icon", span: "Empty = 1 column", value_entity: "Empty = no value",
         gauge_min: "Empty = automatic by unit (°C −20, % 0, W 0)", gauge_max: "Empty = automatic by unit (°C 40, % 100, W 1000)",
@@ -2447,6 +2448,341 @@
   if (!customElements.get(BTN)) customElements.define(BTN, GlassButtonCard);
   if (!customElements.get(`${BTN}-editor`)) customElements.define(`${BTN}-editor`, GlassButtonCardEditor);
 
+  /* ---------- Glass Saugroboter: Steuerung einer vacuum-Entität (eigene Karte, in der Kachelkarte einbettbar, Pop-up am Button) ---------- */
+  const VAC = "glass-vacuum-card";
+  const VAC_BTNS = ["start", "pause", "stop", "home", "locate"];
+  const VT = {
+    de: {
+      start: "Start", resume: "Weiter", pause: "Pause", stop: "Stopp", home: "Station", locate: "Orten", mode: "Reinigungsmodus", rooms: "Räume",
+      battery: "Akku", low: "Akku schwach", error: "Fehler", again: "Nochmal tippen zum Starten", room_go: (n) => `${n} wird gereinigt`, sent: "Befehl gesendet",
+      not_found: "Saugroboter nicht gefunden", close: "Schließen", view_only: "Nur ansehen",
+      st: { cleaning: "Reinigt", docked: "In der Station", returning: "Fährt zur Station", paused: "Pausiert", idle: "Bereit", error: "Fehler", unavailable: "Nicht erreichbar", unknown: "Unbekannt" },
+      modes: { "Vacuum & Mop": "Saugen & Wischen", "Vacuum-Only": "Nur Saugen", "Vacuum Only": "Nur Saugen", Mopping: "Nur Wischen", "Mop Only": "Nur Wischen", "Mop after Vacuum": "Erst Saugen, dann Wischen" },
+      words: { idle: "Bereit", cleaning: "Reinigt", docked: "In der Station", charging: "Lädt", full_charge: "Voll geladen", not_charging: "Lädt nicht", paused: "Pausiert", running: "Läuft", stopped: "Gestoppt", mapping: "Kartiert", returning: "Fährt zur Station", seeking_charger: "Sucht die Station" },
+    },
+    en: {
+      start: "Start", resume: "Resume", pause: "Pause", stop: "Stop", home: "Dock", locate: "Locate", mode: "Cleaning mode", rooms: "Rooms",
+      battery: "Battery", low: "Battery low", error: "Error", again: "Tap again to start", room_go: (n) => `Cleaning ${n}`, sent: "Command sent",
+      not_found: "Robot vacuum not found", close: "Close", view_only: "View only",
+      st: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Idle", error: "Error", unavailable: "Unavailable", unknown: "Unknown" },
+      modes: {},
+      words: { full_charge: "Fully charged", not_charging: "Not charging", seeking_charger: "Looking for the dock" },
+    },
+  };
+  const vacT = (hass) => (isDe(hass) ? VT.de : VT.en);
+  /** zugehörige Entitäten am Gerät des Roboters finden; eigene Angaben in der Karte haben Vorrang */
+  const vacParts = (hass, cfg) => {
+    const ent = cfg.entity;
+    const dev = hass?.entities?.[ent]?.device_id;
+    const sib = dev ? Object.values(hass.entities).filter((e) => e.device_id === dev && e.entity_id !== ent && !e.hidden) : [];
+    const find = (f) => sib.find(f)?.entity_id;
+    const dc = (id) => hass.states[id]?.attributes?.device_class;
+    const tk = (e, k) => e.translation_key === k;
+    return {
+      mode: cfg.mode_entity || find((e) => e.entity_id.startsWith("select.") && /clean_mode|mode/.test(e.translation_key || "")) || find((e) => e.entity_id.startsWith("select.")),
+      battery: cfg.battery_entity || find((e) => e.entity_id.startsWith("sensor.") && dc(e.entity_id) === "battery"),
+      charge: cfg.charge_entity || find((e) => tk(e, "battery_charge_state")),
+      phase: cfg.phase_entity || find((e) => tk(e, "current_phase")),
+      error: cfg.error_entity || find((e) => tk(e, "operational_error")),
+      low: find((e) => e.entity_id.startsWith("binary_sensor.") && dc(e.entity_id) === "battery"),
+    };
+  };
+  /** Zustandstext: HA-Übersetzung, sonst eigene Wörter, sonst der Rohwert lesbar gemacht */
+  const vacText = (hass, id) => {
+    const st = id && hass.states[id];
+    if (!st || ["unknown", "unavailable"].includes(st.state)) return "";
+    const T = vacT(hass);
+    const f = hass.formatEntityState ? hass.formatEntityState(st) : st.state;
+    if (f && f !== st.state) return f;
+    const k = String(st.state).toLowerCase().replace(/[\s-]+/g, "_");
+    return T.words[k] || String(st.state).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  };
+  const vacError = (hass, p, st) => {
+    const e = p.error && hass.states[p.error];
+    const bad = e && !["no_error", "none", "ok", "unknown", "unavailable", ""].includes(String(e.state).toLowerCase());
+    if (bad) return vacText(hass, p.error);
+    if (st?.state === "error") return vacT(hass).st.error;
+    return "";
+  };
+  const VAC_ICONS = { start: "mdi:play", resume: "mdi:play", pause: "mdi:pause", stop: "mdi:stop", home: "mdi:home-import-outline", locate: "mdi:map-marker-radius-outline" };
+  const VAC_SVC = { start: "start", resume: "start", pause: "pause", stop: "stop", home: "return_to_base", locate: "locate" };
+  const VAC_CSS = `
+    ha-card.card { padding: 14px 14px 16px; }
+    .vh { display: flex; align-items: center; gap: 12px; }
+    .vi { width: 46px; height: 46px; flex: 0 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--vac-acc); background: color-mix(in srgb, var(--vac-acc) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vac-acc) 45%, transparent); }
+    .vi ha-icon { --mdc-icon-size: 26px; }
+    .vi.run ha-icon { animation: vac-spin 3s linear infinite; }
+    @keyframes vac-spin { to { transform: rotate(360deg); } }
+    .vt { flex: 1; min-width: 0; }
+    .vn { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vs { font-size: 13px; color: var(--pz-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+    .vb { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; padding: 5px 10px; border-radius: 12px; background: var(--pz-inset-bg); white-space: nowrap; }
+    .vb ha-icon { --mdc-icon-size: 18px; }
+    .vb.low { color: #f59e0b; }
+    .verr { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(239, 68, 68, 0.16); box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.55); color: #fca5a5; font-size: 14px; font-weight: 600; }
+    ha-card.card.light .verr { color: #b91c1c; }
+    .verr ha-icon { --mdc-icon-size: 22px; color: #ef4444; animation: vac-blink 1.2s ease-in-out infinite; }
+    @keyframes vac-blink { 50% { opacity: 0.35; } }
+    .vbar { display: flex; justify-content: space-between; gap: 6px; margin-top: 16px; }
+    .vc { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 0; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+    .vc .ci { width: 100%; max-width: 52px; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--vac-acc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vac-acc) 50%, transparent); background: color-mix(in srgb, var(--vac-acc) 10%, transparent); transition: transform 0.12s; }
+    .vc .ci ha-icon { --mdc-icon-size: 24px; }
+    .vc.main .ci { background: var(--vac-acc); color: #0b1220; }
+    .vc:active .ci { transform: scale(0.92); }
+    .vc[disabled] { opacity: 0.38; cursor: default; }
+    .vc .cl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pz-muted); }
+    .vh2 { font-size: 12px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: var(--pz-muted); margin: 16px 2px 8px; }
+    .vchips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .vchip { border: 0; border-radius: 14px; padding: 8px 12px; font: inherit; font-size: 13px; color: inherit; background: var(--pz-inset-bg); cursor: pointer; box-shadow: inset 0 0 0 1px var(--pz-line); display: flex; align-items: center; gap: 6px; }
+    .vchip ha-icon { --mdc-icon-size: 18px; color: var(--vac-acc); }
+    .vchip.on { box-shadow: inset 0 0 0 1.5px var(--vac-acc); color: var(--vac-acc); font-weight: 600; }
+    .vchip.arm { background: var(--vac-acc); color: #0b1220; }
+    .vchip.arm ha-icon { color: #0b1220; }
+    .vchip[disabled] { opacity: 0.45; cursor: default; }
+    .vmsg { min-height: 0; margin-top: 10px; font-size: 12px; text-align: center; color: var(--pz-muted); }
+    .vmsg:empty { display: none; }
+    .vro { font-size: 11px; color: var(--pz-muted); display: flex; align-items: center; gap: 4px; margin-top: 10px; justify-content: center; }
+    .vro ha-icon { --mdc-icon-size: 14px; }
+    .vnf { padding: 8px; color: var(--pz-muted); }
+  `;
+
+  class GlassVacuumCard extends HTMLElement {
+    static getConfigElement() { return document.createElement(`${VAC}-editor`); }
+    static getStubConfig(hass) {
+      const e = Object.keys(hass?.states || {}).find((id) => id.startsWith("vacuum.")) || "";
+      return { entity: e };
+    }
+
+    setConfig(config) {
+      if (!config) throw new Error("Invalid configuration");
+      this._config = { card_style: "auto", look: "glass", radius: 12, night_mode: false, room_confirm: true, show_mode: true, show_phase: true, ...config };
+      this._sig = null;
+      this._render();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this._render();
+    }
+
+    getCardSize() { return 4; }
+    getGridOptions() { return { columns: 12, rows: "auto", min_columns: 6 }; }
+
+    _sigOf() {
+      const h = this._hass;
+      const p = vacParts(h, this._config);
+      const ids = [this._config.entity, ...Object.values(p), "sun.sun"].filter(Boolean);
+      return JSON.stringify([ids.map((id) => [h.states[id]?.state, h.states[id]?.attributes?.options]), h.user?.id, h.themes?.darkMode, this._arm, this._msg, h.locale?.language]);
+    }
+
+    _render() {
+      const c = this._config, hass = this._hass;
+      if (!c || !hass) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      if (!visibleBy(c, "", hass) && !isPreviewEl(this)) { this.style.display = "none"; this._sig = null; return; }
+      this.style.display = "";
+      const sig = this._sigOf();
+      if (sig === this._sig) return;
+      this._sig = sig;
+      const T = vacT(hass);
+      const st = hass.states[c.entity];
+      const light = isLight(c.card_style, hass);
+      const tint = tintOf(c, hass);
+      const acc = tint ? toCss(tint.color) : light ? "#0284c7" : "#38bdf8";
+      const cls = `card${light ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}`;
+      const style = `--vac-acc:${acc};border-radius:${Number(c.radius ?? 12)}px;`;
+      if (!st) {
+        this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}${VAC_CSS}</style><ha-card class="${cls}" style="${style}"><div class="vnf">${esc(T.not_found)}${c.entity ? `: ${esc(c.entity)}` : ""}</div></ha-card>`;
+        return;
+      }
+      const ro = viewOnlyBy(c, hass);
+      const p = vacParts(hass, c);
+      const s = st.state;
+      const run = s === "cleaning" || s === "returning";
+      const stText = T.st[s] || vacText(hass, c.entity);
+      const phase = c.show_phase !== false ? vacText(hass, p.phase) : "";
+      const charge = vacText(hass, p.charge);
+      const sub = [stText, phase && phase !== stText ? phase : "", s === "docked" && charge ? charge : ""].filter(Boolean).join(" · ");
+      const bat = p.battery ? Number(hass.states[p.battery]?.state) : NaN;
+      const low = (p.low && hass.states[p.low]?.state === "on") || (Number.isFinite(bat) && bat <= 15);
+      const batIcon = !Number.isFinite(bat) ? "mdi:battery-unknown" : s === "docked" && charge && !/not/i.test(hass.states[p.charge]?.state || "") ? "mdi:battery-charging" : `mdi:battery${bat >= 95 ? "" : `-${Math.max(10, Math.round(bat / 10) * 10)}`}`;
+      const err = vacError(hass, p, st);
+      const avail = s !== "unavailable";
+      const btns = (Array.isArray(c.buttons) && c.buttons.length ? c.buttons : VAC_BTNS).filter((b) => VAC_BTNS.includes(b));
+      const can = { start: avail && s !== "cleaning", pause: avail && run, stop: avail && (run || s === "paused"), home: avail && s !== "docked" && s !== "returning", locate: avail };
+      const btn = (b) => {
+        const k = b === "start" && s === "paused" ? "resume" : b;
+        return `<button class="vc${b === "start" ? " main" : ""}" data-b="${k}" ${ro || !can[b] ? "disabled" : ""}><span class="ci"><ha-icon icon="${VAC_ICONS[k]}"></ha-icon></span><span class="cl">${esc(T[k])}</span></button>`;
+      };
+      const ms = p.mode && hass.states[p.mode];
+      const modeHtml = c.show_mode !== false && ms && Array.isArray(ms.attributes.options) ? `<div class="vh2">${esc(T.mode)}</div><div class="vchips">${ms.attributes.options.map((o) => `<button class="vchip${o === ms.state ? " on" : ""}" data-m="${esc(o)}" ${ro || !avail ? "disabled" : ""}>${esc((hass.formatEntityState && hass.formatEntityState(ms, o) !== o ? hass.formatEntityState(ms, o) : null) || T.modes[o] || o)}</button>`).join("")}</div>` : "";
+      const rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((a) => hass.areas?.[a]);
+      const roomHtml = rooms.length ? `<div class="vh2">${esc(T.rooms)}</div><div class="vchips">${rooms.map((a) => `<button class="vchip${this._arm === a ? " arm" : ""}" data-r="${esc(a)}" ${ro || !avail || s === "cleaning" ? "disabled" : ""}><ha-icon icon="${esc(hass.areas[a].icon || "mdi:floor-plan")}"></ha-icon>${esc(this._arm === a ? T.again : hass.areas[a].name)}</button>`).join("")}</div>` : "";
+      const name = c.name || st.attributes.friendly_name || c.entity;
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}${VAC_CSS}</style><ha-card class="${cls}" style="${style}">
+        <div class="vh"><div class="vi${s === "cleaning" ? " run" : ""}"><ha-icon icon="${esc(st.attributes.icon || "mdi:robot-vacuum")}"></ha-icon></div>
+          <div class="vt"><div class="vn">${esc(name)}</div><div class="vs">${esc(sub)}</div></div>
+          ${Number.isFinite(bat) ? `<div class="vb${low ? " low" : ""}" title="${esc(low ? T.low : T.battery)}"><ha-icon icon="${batIcon}"></ha-icon>${Math.round(bat)} %</div>` : ""}</div>
+        ${err ? `<div class="verr"><ha-icon icon="mdi:alert-circle"></ha-icon><span>${esc(T.error)}: ${esc(err)}</span></div>` : low ? `<div class="verr"><ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon><span>${esc(T.low)}</span></div>` : ""}
+        ${btns.length ? `<div class="vbar">${btns.map(btn).join("")}</div>` : ""}
+        ${modeHtml}${roomHtml}
+        <div class="vmsg">${esc(this._msg || "")}</div>
+        ${ro ? `<div class="vro"><ha-icon icon="mdi:eye-outline"></ha-icon>${esc(T.view_only)}</div>` : ""}
+      </ha-card>`;
+      if (ro) return;
+      const call = (svc, data) => this._hass.callService("vacuum", svc, { entity_id: c.entity, ...data })
+        .then(() => this._flash(T.sent)).catch((e) => this._flash(e?.message || String(e)));
+      this.shadowRoot.querySelectorAll(".vc[data-b]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); call(VAC_SVC[b.dataset.b]); }));
+      this.shadowRoot.querySelectorAll(".vchip[data-m]").forEach((b) => b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._hass.callService("select", "select_option", { entity_id: p.mode, option: b.dataset.m }).catch((er) => this._flash(er?.message || String(er)));
+      }));
+      this.shadowRoot.querySelectorAll(".vchip[data-r]").forEach((b) => b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const a = b.dataset.r;
+        if (c.room_confirm !== false && this._arm !== a) {
+          this._arm = a;
+          clearTimeout(this._armT);
+          this._armT = setTimeout(() => { this._arm = null; this._render(); }, 4000);
+          this._render();
+          return;
+        }
+        this._arm = null;
+        clearTimeout(this._armT);
+        call("clean_area", { cleaning_area_id: [a] }).then(() => this._flash(T.room_go(this._hass.areas?.[a]?.name || a)));
+      }));
+    }
+
+    _flash(msg) {
+      this._msg = msg;
+      clearTimeout(this._msgT);
+      this._msgT = setTimeout(() => { this._msg = ""; this._render(); }, 3000);
+      this._render();
+    }
+  }
+
+  /** Pop-up am Button (Tippen: „Saugroboter-Steuerung im Glass-Pop-up“) – zeigt dieselbe Karte */
+  const vacPopup = (getHass, cfg) => {
+    const hass = getHass();
+    if (!hass?.states?.[cfg.entity]) return;
+    const root = document.querySelector("home-assistant")?.shadowRoot || document.body;
+    root.querySelector(".gc-vacpop")?.remove();
+    const ov = document.createElement("div");
+    ov.className = "gc-vacpop";
+    ov.innerHTML = `<style>
+      .gc-vacpop { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+      .gc-vacpop .pn { position: relative; width: min(460px, 94vw); max-height: 92vh; overflow: auto; border-radius: 22px; }
+      .gc-vacpop .x { position: absolute; top: 12px; right: 12px; z-index: 5; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.10); color: #f1f5f9; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+      .gc-vacpop glass-vacuum-card { display: block; padding-right: 0; }
+    </style><div class="pn"><button class="x" title="${esc(vacT(hass).close)}"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
+    const card = document.createElement(VAC);
+    card.setConfig({ ...cfg, radius: 22 });
+    card.hass = hass;
+    card.style.cssText = "display:block";
+    ov.querySelector(".pn").prepend(card);
+    // Platz für das Schließen-Kreuz neben dem Akku
+    requestAnimationFrame(() => card.shadowRoot?.querySelector(".vh")?.style.setProperty("padding-right", "40px"));
+    const iv = setInterval(() => { const h = getHass(); if (h) card.hass = h; card.shadowRoot?.querySelector(".vh")?.style.setProperty("padding-right", "40px"); }, 1000);
+    const close = () => { clearInterval(iv); ov.remove(); window.removeEventListener("popstate", close); };
+    ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+    ov.querySelector(".x").addEventListener("click", close);
+    window.addEventListener("popstate", close);
+    root.appendChild(ov);
+  };
+
+  const VEL = {
+    de: {
+      sec_vac: "Saugroboter", sec_show: "Anzeige", sec_rooms: "Räume", sec_parts: "Zugehörige Entitäten", sec_look: "Darstellung", sec_perm: "Benutzerrechte",
+      entity: "Saugroboter (vacuum-Entität)", name: "Name (optional)", buttons: "Knöpfe", show_mode: "Reinigungsmodus zur Auswahl zeigen", show_phase: "Aktuelle Phase zeigen",
+      rooms: "Raum-Knöpfe (HA-Bereiche, Reinigung über „Bereich reinigen“)", room_confirm: "Raum erst nach zweitem Tippen starten",
+      mode_entity: "Reinigungsmodus (select)", battery_entity: "Akku (%)", charge_entity: "Ladezustand", phase_entity: "Aktuelle Phase", error_entity: "Fehler",
+      card_style: "Design", look: "Stil", radius: "Eckenradius (px)",
+      helpers: { mode_entity: "Leer = automatisch vom Gerät des Roboters", battery_entity: "Leer = automatisch vom Gerät des Roboters", charge_entity: "Leer = automatisch", phase_entity: "Leer = automatisch", error_entity: "Leer = automatisch", rooms: "Leer = keine Raum-Knöpfe. Die Räume müssen in HA den Räumen des Roboters zugeordnet sein." },
+      btn_names: [["start", "Start / Weiter"], ["pause", "Pause"], ["stop", "Stopp"], ["home", "Zur Station"], ["locate", "Orten (Ton)"]],
+    },
+    en: {
+      sec_vac: "Robot vacuum", sec_show: "Display", sec_rooms: "Rooms", sec_parts: "Related entities", sec_look: "Appearance", sec_perm: "User permissions",
+      entity: "Robot vacuum (vacuum entity)", name: "Name (optional)", buttons: "Buttons", show_mode: "Show cleaning mode selection", show_phase: "Show current phase",
+      rooms: "Room buttons (HA areas, cleaned via “Clean area”)", room_confirm: "Start a room only after a second tap",
+      mode_entity: "Cleaning mode (select)", battery_entity: "Battery (%)", charge_entity: "Charge state", phase_entity: "Current phase", error_entity: "Error",
+      card_style: "Style", look: "Look", radius: "Corner radius (px)",
+      helpers: { mode_entity: "Empty = automatic from the robot's device", battery_entity: "Empty = automatic from the robot's device", charge_entity: "Empty = automatic", phase_entity: "Empty = automatic", error_entity: "Empty = automatic", rooms: "Empty = no room buttons. The areas must be mapped to the robot's rooms in HA." },
+      btn_names: [["start", "Start / Resume"], ["pause", "Pause"], ["stop", "Stop"], ["home", "Return to dock"], ["locate", "Locate (sound)"]],
+    },
+  };
+
+  class GlassVacuumCardEditor extends HTMLElement {
+    setConfig(config) {
+      const migrated = migratePerm(config || {}, "");
+      this._config = { ...migrated };
+      this._render();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this.shadowRoot?.querySelectorAll("ha-form").forEach((f) => { f.hass = hass; });
+      if (!this._built) this._render();
+    }
+
+    get _l() { return isDe(this._hass) ? VEL.de : VEL.en; }
+    get _el() { return isDe(this._hass) ? EL.de : EL.en; }
+
+    _data() {
+      const c = this._config;
+      return { card_style: "auto", look: "glass", radius: 12, room_confirm: true, show_mode: true, show_phase: true, buttons: VAC_BTNS, ...c };
+    }
+
+    _form(schema) {
+      const f = document.createElement("ha-form");
+      f.hass = this._hass;
+      f.schema = schema;
+      f.data = this._data();
+      f.computeLabel = (s) => this._l[s.name] ?? s.name;
+      f.computeHelper = (s) => this._l.helpers?.[s.name];
+      f.addEventListener("value-changed", (e) => { e.stopPropagation(); this._update({ ...this._config, ...e.detail.value }); });
+      return f;
+    }
+
+    _render() {
+      if (!this._config || !this._hass) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      if (this._built) {
+        this.shadowRoot.querySelectorAll("ha-form").forEach((f) => { f.data = this._data(); });
+        return;
+      }
+      this._built = true;
+      const l = this._l, el = this._el;
+      const sel = (name, list) => ({ name, selector: { select: { mode: "dropdown", options: list.map(([value, label]) => ({ value, label })) } } });
+      const ent = (name, domain) => ({ name, selector: { entity: { domain } } });
+      this.shadowRoot.innerHTML = `<style>${SECTION_CSS}</style><div class="secs"></div>`;
+      const box = this.shadowRoot.querySelector(".secs");
+      const add = (title, schema, open, extra) => {
+        const s = section(title, open);
+        s.querySelector(".sb").append(...(schema ? [this._form(schema)] : []), ...(extra || []));
+        box.append(s);
+      };
+      add(l.sec_vac, [ent("entity", "vacuum"), { name: "name", selector: { text: {} } }], true);
+      add(l.sec_show, [
+        { name: "buttons", selector: { select: { multiple: true, mode: "list", options: l.btn_names.map(([value, label]) => ({ value, label })) } } },
+        { type: "grid", name: "", schema: [{ name: "show_mode", selector: { boolean: {} } }, { name: "show_phase", selector: { boolean: {} } }] },
+      ], true);
+      add(l.sec_rooms, [{ name: "rooms", selector: { area: { multiple: true } } }, { name: "room_confirm", selector: { boolean: {} } }], true);
+      add(l.sec_parts, [ent("mode_entity", "select"), ent("battery_entity", "sensor"), ent("charge_entity", "sensor"), ent("phase_entity", "sensor"), ent("error_entity", "sensor")], false);
+      add(l.sec_look, [sel("card_style", el.styles), sel("look", el.looks), { name: "radius", selector: { number: { min: 0, max: 40, step: 1, mode: "box" } } }], false);
+      add(l.sec_perm, null, false, [permEditor(this._hass, this._config, "", true, (patch) => this._update(applyPatch(this._config, patch)))]);
+    }
+
+    _update(config) {
+      Object.keys(config).forEach((k) => { if (config[k] === "" || config[k] === undefined) delete config[k]; });
+      this._config = config;
+      this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      this._render();
+    }
+  }
+
+  if (!customElements.get(VAC)) customElements.define(VAC, GlassVacuumCard);
+  if (!customElements.get(`${VAC}-editor`)) customElements.define(`${VAC}-editor`, GlassVacuumCardEditor);
+
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === CARD)) {
     window.customCards.push({
@@ -2458,6 +2794,12 @@
     window.customCards.push({
       type: BTN, name: "Glass Button", preview: true,
       description: "Einzelner Button im Glas-Look, Breite im Tab Layout einstellbar",
+    });
+  }
+  if (!window.customCards.some((c) => c.type === VAC)) {
+    window.customCards.push({
+      type: VAC, name: "Glass Saugroboter", preview: true,
+      description: "Steuerung eines Saugroboters im Glas-Look: Zustand, Akku, Modus, Knöpfe, Räume",
     });
   }
   console.info(`%c GLASS-GRID %c ${VERSION} `, "background:#38bdf8;color:#082f49;border-radius:3px 0 0 3px", "background:#1e2024;color:#7dd3fc;border-radius:0 3px 3px 0");
