@@ -344,6 +344,8 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
                     data.pop(key, None)
                 data.update(_detection_options(user_input))
             if waste:
+                if user_input.get(CONF_SOURCE):
+                    data[CONF_SOURCE] = user_input[CONF_SOURCE]
                 data[CONF_HORIZON] = int(user_input[CONF_HORIZON])
                 data[CONF_EXCLUDE] = user_input.get(CONF_EXCLUDE, "")
                 data[CONF_KEEP_LAST] = bool(user_input.get(CONF_KEEP_LAST, DEFAULT_KEEP_LAST))
@@ -354,5 +356,12 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
             schema = _detection_schema(self.hass, self.config_entry.data[CONF_CAMERA], current)
         else:
             schema = _options_schema(current).schema if waste else _doorbell_schema(self.hass, current) if bell else {}
+            if waste:
+                # Quelle umstellbar: Sensor oder Kalender (Waste Collection Schedule, eigene ICS-Datei …)
+                src = current.get(CONF_SOURCE) or self.config_entry.data.get(CONF_SOURCE)
+                schema = {
+                    vol.Required(CONF_SOURCE, default=src): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "calendar"])),
+                    **schema,
+                }
         step = "settings" if bell or detect else "init"
         return self.async_show_form(step_id=step, data_schema=vol.Schema({**schema, **_notify_section(current)}))

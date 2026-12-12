@@ -162,7 +162,8 @@ class NextPickupSensor(SensorEntity):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self._entry = entry
-        self._source: str = entry.data[CONF_SOURCE]
+        # Quelle: in den Optionen umstellbar (z. B. zurück auf Waste Collection Schedule), sonst die bei der Einrichtung gewählte
+        self._source: str = entry.options.get(CONF_SOURCE) or entry.data[CONF_SOURCE]
         self._horizon = int(entry.options.get(CONF_HORIZON, DEFAULT_HORIZON))
         self._exclude = [w.strip().lower() for w in (entry.options.get(CONF_EXCLUDE) or "").split(",") if w.strip()]
         self._raw: list[tuple[date, str]] = []
@@ -199,8 +200,10 @@ class NextPickupSensor(SensorEntity):
     async def async_added_to_hass(self) -> None:
         try:
             saved = await self._store.async_load() or {}
-            self._cache = [(d, str(t)) for x, t in saved.get("dates", []) if (d := _to_date(x)) is not None]
-            self._cache_time = saved.get("saved")
+            # gespeicherte Termine nur verwenden, wenn sie von derselben Quelle stammen
+            if saved.get("source", self._source) == self._source:
+                self._cache = [(d, str(t)) for x, t in saved.get("dates", []) if (d := _to_date(x)) is not None]
+                self._cache_time = saved.get("saved")
         except Exception as err:  # noqa: BLE001 – ohne Speicher geht es auch
             _LOGGER.warning("%s: gespeicherte Termine nicht lesbar: %s", self._source, err)
         self.async_on_remove(
@@ -243,7 +246,7 @@ class NextPickupSensor(SensorEntity):
                 self._cache = list(new)
                 self._cache_time = dt_util.utcnow().isoformat()
                 self._store.async_delay_save(
-                    lambda: {"dates": [(d.isoformat(), t) for d, t in self._cache], "saved": self._cache_time}, 5
+                    lambda: {"dates": [(d.isoformat(), t) for d, t in self._cache], "saved": self._cache_time, "source": self._source}, 5
                 )
         elif self._keep_last and self._cache:
             # Quelle liefert nichts (Ausfall, Anbieter-Fehler): zuletzt bekannte Termine weiter zeigen
