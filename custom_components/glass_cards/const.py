@@ -69,3 +69,9 @@ CONF_TO = "time_to"
 DEFAULT_DETECT_COOLDOWN = 120
 DEFAULT_DETECT_URGENT = False
 DETECT_KEYS = ("person", "vehicle", "pet", "animal", "dog_cat", "face", "package", "motion", "people", "car")
+
+# Kamera-Vorschau: Home Assistant holt im Hintergrund regelmäßig ein Standbild (Karten zeigen es sofort beim Öffnen)
+KIND_SNAPSHOT = "snapshot"
+CONF_CAMERAS = "cameras"
+CONF_INTERVAL = "interval"
+DEFAULT_INTERVAL = 60

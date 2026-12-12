@@ -9,7 +9,8 @@
           "waste": "Müllabfuhr-Quelle (für Glass Window)",
           "weather": "Wetter am Standort einer Person oder eines Geräts",
           "doorbell": "Türklingel: Klingeln auf den Karten zeigen und Geräte benachrichtigen",
-          "detection": "Kamera-Erkennung: Geräte bei Person, Fahrzeug, Tier … benachrichtigen"
+          "detection": "Kamera-Erkennung: Geräte bei Person, Fahrzeug, Tier … benachrichtigen",
+          "snapshot": "Kamera-Vorschau: Kamerabilder im Hintergrund laden, damit die Karten sofort ein Bild zeigen"
         }
       },
       "weather": {
@@ -91,6 +92,20 @@
           "away_only": "Richtet sich nach der Zahl der Personen in der Zone „Zuhause“.",
           "time_from": "Sind von und bis gesetzt, kommen Benachrichtigungen nur in diesem Zeitraum (auch über Mitternacht, z. B. 22:00 bis 06:00)."
         }
+      },
+      "snapshot": {
+        "title": "Kamera-Vorschau",
+        "description": "Home Assistant holt im gewählten Abstand ein Standbild der ausgewählten Kameras. Glass Grid zeigt es sofort beim Öffnen des Dashboards, bis das frische Bild der Kamera geladen ist. Jeder Abruf weckt die Kamera und braucht Netz: Für Akku-Kameras oder entfernte Standorte einen größeren Abstand oder einen eigenen Eintrag wählen.",
+        "data": {
+          "name": "Name (optional)",
+          "cameras": "Kameras",
+          "interval": "Abstand"
+        },
+        "data_description": {
+          "name": "Leer = „Kamera-Vorschau“. Mehrere Einträge sind möglich, z. B. je Standort mit eigenem Abstand.",
+          "cameras": "Nur diese Kameras werden im Hintergrund abgefragt.",
+          "interval": "Sekunden zwischen zwei Abrufen (10 bis 3600)."
+        }
       }
     },
     "abort": {
@@ -98,7 +113,8 @@
     },
     "error": {
       "no_ring": "An diesem Gerät wurde keine Klingel-Entität gefunden. Bitte selbst auswählen.",
-      "no_detection": "Diese Kamera hat keine Erkennungs-Sensoren."
+      "no_detection": "Diese Kamera hat keine Erkennungs-Sensoren.",
+      "no_cameras": "Bitte mindestens eine Kamera wählen."
     }
   },
   "options": {
@@ -115,7 +131,9 @@
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
           "cooldown": "Mindestabstand zwischen Benachrichtigungen",
           "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen",
-          "source": "Quelle (Sensor oder Kalender)"
+          "source": "Quelle (Sensor oder Kalender)",
+          "cameras": "Kameras",
+          "interval": "Abstand"
         },
         "data_description": {
           "horizon": "So viele Tage im Voraus werden Leerungen gesammelt. Die Karte zeigt davon ihren eigenen Zeitraum.",
@@ -124,7 +142,9 @@
           "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
           "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus.",
           "keep_last": "Liefert die Quelle keine Termine (Ausfall, Fehler beim Anbieter), bleiben die zuletzt gelesenen Termine sichtbar, bis neue kommen. Sie werden gespeichert und überstehen einen Neustart.",
-          "source": "Hier umstellen, z. B. zurück auf den Sensor von Waste Collection Schedule, wenn er wieder Termine liefert. Die Entität dieses Eintrags bleibt gleich, die Karten müssen nicht geändert werden."
+          "source": "Hier umstellen, z. B. zurück auf den Sensor von Waste Collection Schedule, wenn er wieder Termine liefert. Die Entität dieses Eintrags bleibt gleich, die Karten müssen nicht geändert werden.",
+          "cameras": "Nur diese Kameras werden im Hintergrund abgefragt.",
+          "interval": "Sekunden zwischen zwei Abrufen (10 bis 3600)."
         },
         "sections": {
           "notifications": {
@@ -215,6 +235,10 @@
     "outage_detection": {
       "title": "Kamera-Erkennung {name}: nicht erreichbar",
       "description": "Seit {since} sind die Erkennungs-Sensoren `{place}` von **{name}** nicht erreichbar, länger als {minutes} Minuten. Erkennungen werden nicht gemeldet.\n\nPrüfe die Kamera und ihre Integration. Die Meldung verschwindet von selbst, sobald sie wieder erreichbar sind."
+    },
+    "outage_snapshot": {
+      "title": "Kamera-Vorschau {name}: keine Bilder",
+      "description": "Seit {since} hat keine der Kameras `{place}` von **{name}** ein Bild geliefert, länger als {minutes} Minuten. Die Karten zeigen weiter das zuletzt gespeicherte Bild.\n\nPrüfe die Kameras und ihre Integration. Die Meldung verschwindet von selbst, sobald wieder Bilder kommen."
     }
   },
   "entity": {

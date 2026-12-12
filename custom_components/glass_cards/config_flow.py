@@ -24,6 +24,10 @@ from .const import (
     DEFAULT_URGENT,
     KIND_DOORBELL,
     KIND_DETECTION,
+    KIND_SNAPSHOT,
+    CONF_CAMERAS,
+    CONF_INTERVAL,
+    DEFAULT_INTERVAL,
     CONF_AWAY_ONLY,
     CONF_DETECT,
     CONF_FROM,
@@ -105,6 +109,25 @@ def _doorbell_options(user_input: dict) -> dict:
     }
 
 
+def _snapshot_schema(defaults: dict) -> dict:
+    """Kamera-Vorschau: welche Kameras, wie oft."""
+    return {
+        vol.Required(CONF_CAMERAS, default=list(defaults.get(CONF_CAMERAS, []))): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="camera", multiple=True)
+        ),
+        vol.Required(CONF_INTERVAL, default=int(defaults.get(CONF_INTERVAL, DEFAULT_INTERVAL))): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=10, max=3600, step=5, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="s")
+        ),
+    }
+
+
+def _snapshot_options(user_input: dict) -> dict:
+    return {
+        CONF_CAMERAS: list(user_input.get(CONF_CAMERAS, [])),
+        CONF_INTERVAL: max(10, int(user_input.get(CONF_INTERVAL, DEFAULT_INTERVAL))),
+    }
+
+
 def _options_schema(defaults: dict) -> vol.Schema:
     return vol.Schema(
         {
@@ -145,10 +168,10 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry) -> bool:
-        return config_entry.data.get(CONF_KIND) in (KIND_WASTE, KIND_WEATHER, KIND_DOORBELL, KIND_DETECTION)
+        return config_entry.data.get(CONF_KIND) in (KIND_WASTE, KIND_WEATHER, KIND_DOORBELL, KIND_DETECTION, KIND_SNAPSHOT)
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER, KIND_DOORBELL, KIND_DETECTION])
+        return self.async_show_menu(step_id="user", menu_options=[KIND_CARDS, KIND_WASTE, KIND_WEATHER, KIND_DOORBELL, KIND_DETECTION, KIND_SNAPSHOT])
 
     async def async_step_import(self, import_data=None):
         """Karten-Eintrag automatisch anlegen (trägt die zentralen Einstellungen)."""
@@ -240,6 +263,19 @@ class GlassCardsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(_detection_schema(self.hass, camera, {})),
             description_placeholders={"camera": camera_title(self.hass, camera)},
         )
+
+    async def async_step_snapshot(self, user_input=None):
+        """Kamera-Vorschau: Kameras und Abstand wählen (mehrere Einträge möglich, z. B. je Standort)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input.get(CONF_CAMERAS):
+                errors[CONF_CAMERAS] = "no_cameras"
+            else:
+                german = (self.hass.config.language or "").startswith("de")
+                title = (user_input.get("name") or "").strip() or ("Kamera-Vorschau" if german else "Camera preview")
+                return self.async_create_entry(title=title, data={CONF_KIND: KIND_SNAPSHOT}, options=_snapshot_options(user_input))
+        schema = vol.Schema({vol.Optional("name", default=""): selector.TextSelector(), **_snapshot_schema(user_input or {})})
+        return self.async_show_form(step_id="snapshot", data_schema=schema, errors=errors)
 
     async def async_step_waste(self, user_input=None):
         if user_input is not None:
@@ -333,12 +369,15 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
         waste = self.config_entry.data.get(CONF_KIND) == KIND_WASTE
         bell = self.config_entry.data.get(CONF_KIND) == KIND_DOORBELL
         detect = self.config_entry.data.get(CONF_KIND) == KIND_DETECTION
+        snap = self.config_entry.data.get(CONF_KIND) == KIND_SNAPSHOT
         current = dict(self.config_entry.options)
         if user_input is not None:
             notify = user_input.get(SECTION_NOTIFY, {})
             data = {**current}
             if bell:
                 data.update(_doorbell_options(user_input))
+            if snap:
+                data.update(_snapshot_options(user_input))
             if detect:
                 for key in (CONF_FROM, CONF_TO):
                     data.pop(key, None)
@@ -354,6 +393,8 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
             return self.async_create_entry(data=data)
         if detect:
             schema = _detection_schema(self.hass, self.config_entry.data[CONF_CAMERA], current)
+        elif snap:
+            schema = _snapshot_schema(current)
         else:
             schema = _options_schema(current).schema if waste else _doorbell_schema(self.hass, current) if bell else {}
             if waste:

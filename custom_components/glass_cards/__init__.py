@@ -25,6 +25,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .const import (
+    CONF_CAMERAS,
     CONF_DAY_COLOR,
     CONF_DAY_MODE,
     CONF_KIND,
@@ -35,6 +36,7 @@ from .const import (
     KIND_CARDS,
     KIND_DETECTION,
     KIND_DOORBELL,
+    KIND_SNAPSHOT,
     KIND_WEATHER,
     SIGNAL_DESIGN,
     URL_BASE,
@@ -42,6 +44,7 @@ from .const import (
 from .detection import Detection
 from .doorbell import Doorbell
 from .outage import Outage, remove_issue
+from .snapshot import SnapshotCache, SnapshotView, remove_files
 
 PLATFORMS = ["sensor"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -63,6 +66,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     for name in JS_FILES:
         add_extra_js_url(hass, f"{URL_BASE}/{name}?v={version}")
+    # Kamera-Vorschau: letztes Hintergrundbild für die Karten
+    hass.http.register_view(SnapshotView(hass))
 
     async def set_night(call: ServiceCall) -> None:
         entry = _cards_entry(hass)
@@ -111,6 +116,8 @@ def _platforms(entry: ConfigEntry) -> list[str]:
     kind = entry.data.get(CONF_KIND)
     if kind == KIND_CARDS:
         return PLATFORMS
+    if kind == KIND_SNAPSHOT:
+        return ["binary_sensor"]
     # Wetter, Abfuhrdaten bzw. Türklingel, jeweils mit Binärsensor „Verbindung“ (Ausfall-Standard)
     return ["weather" if kind == KIND_WEATHER else "sensor", "binary_sensor"]
 
@@ -128,6 +135,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             outage.probe = bell.ring_ok
             outage.place = bell.ring or ", ".join(getattr(bell, "watch", [])) or "–"
             entry.async_on_unload(bell.start())
+        if entry.data.get(CONF_KIND) == KIND_SNAPSHOT:
+            cache = SnapshotCache(hass, entry)
+            hass.data[DOMAIN][f"{entry.entry_id}_snapshot"] = cache
+            outage.probe = cache.ok
+            outage.place = ", ".join(cache.cameras) or "–"
+            entry.async_on_unload(cache.start())
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     return True
 
@@ -141,6 +154,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if ok:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
         hass.data.get(DOMAIN, {}).pop(f"{entry.entry_id}_doorbell", None)
+        cache = hass.data.get(DOMAIN, {}).pop(f"{entry.entry_id}_snapshot", None)
+        if cache is not None:
+            # Bilder nicht mehr gewählter Kameras nicht weiter ausliefern (gewählte werden beim Laden von der Platte geholt)
+            for cam in cache.cameras:
+                hass.data[DOMAIN].get("_snapshots", {}).pop(cam, None)
     return ok
 
 
@@ -148,3 +166,13 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     remove_issue(hass, entry.entry_id)
     # gespeicherte Abfuhrtermine (Ausfall-Puffer) mit entfernen
     await Store(hass, 1, f"{DOMAIN}.waste_{entry.entry_id}").async_remove()
+    if entry.data.get(CONF_KIND) == KIND_SNAPSHOT:
+        # gespeicherte Vorschaubilder entfernen, soweit kein anderer Eintrag die Kamera nutzt
+        used = {
+            c
+            for e in hass.config_entries.async_entries(DOMAIN)
+            if e.entry_id != entry.entry_id and e.data.get(CONF_KIND) == KIND_SNAPSHOT
+            for c in e.options.get(CONF_CAMERAS, [])
+        }
+        gone = [c for c in entry.options.get(CONF_CAMERAS, []) if c not in used]
+        await hass.async_add_executor_job(remove_files, hass, gone)

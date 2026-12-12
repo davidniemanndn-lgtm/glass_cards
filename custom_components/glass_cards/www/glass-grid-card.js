@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.68";
+  const VERSION = "2026.12.69";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -23,7 +23,7 @@
   // Editor: Standardwerte der Karte sichtbar machen (leere Auswahl = Standard)
   const cardShow = (c) => ({ ...c, look: c.look || "glass", icon_style: c.icon_style || "standard", value_position: c.value_position || "top", align: c.align || "center", card_style: c.card_style || "auto" });
   const withShow = (d) => ({ ...d, show_name: !d.hide_name, show_value: !d.hide_value, show_frost: !d.frost_hide, show_mold: !d.mold_hide,
-    ...(d.type === "spacer" ? { spacer_style: d.spacer_style || "center" } : d.type === "card" ? { card_size: d.card_size || "full", ...(isCam(d.card) ? { ...camFields(d.card, d), cam_order: d.cam_order && d.cam_order.length ? d.cam_order : ["call", "door", "siren", "quality", "sound", "light", "talk", "reply", "full", "more"], cam_ring_tile: d.cam_ring_tile !== false, cam_ring_popup: d.cam_ring_popup !== false, cam_ring_open: !!d.cam_ring_open, cam_quality_text: !!d.cam_quality_text, cam_quality_badge: !!d.cam_quality_badge, cam_call_layout: d.cam_call_layout || (d.cam_call_big ? "row" : "normal"), cam_door_confirm: d.cam_door_confirm !== false, cam_ring_minutes: Number(d.cam_ring_minutes) || 5 } : {}) } : ["placeholder", "window", "group"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single", room_type: d.room_type || "living" }) });
+    ...(d.type === "spacer" ? { spacer_style: d.spacer_style || "center" } : d.type === "card" ? { card_size: d.card_size || "full", ...(isCam(d.card) ? { ...camFields(d.card, d), cam_order: d.cam_order && d.cam_order.length ? d.cam_order : ["call", "door", "siren", "quality", "sound", "light", "talk", "reply", "full", "more"], cam_ring_tile: d.cam_ring_tile !== false, cam_ring_popup: d.cam_ring_popup !== false, cam_ring_open: !!d.cam_ring_open, cam_quality_text: !!d.cam_quality_text, cam_quality_badge: !!d.cam_quality_badge, cam_call_layout: d.cam_call_layout || (d.cam_call_big ? "row" : "normal"), cam_door_confirm: d.cam_door_confirm !== false, cam_cache: d.cam_cache !== false, cam_ring_minutes: Number(d.cam_ring_minutes) || 5 } : {}) } : ["placeholder", "window", "group"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single", room_type: d.room_type || "living" }) });
   // eingebettete Kamera (picture-entity / picture-glance mit Kamera): Livestream oder Standbild, Pop-up oder Sprung
   const isCam = (card) => !!card && ["picture-entity", "picture-glance"].includes(card.type) && (String(card.entity || "").startsWith("camera.") || !!card.camera_image);
   const camFields = (card, it) => ({ cam_view: card.camera_view === "live" ? "live" : "still", cam_tap: it?.cam_popup === "glass" ? "glass" : card.tap_action?.action === "navigate" ? "navigate" : "popup", cam_path: card.tap_action?.navigation_path || "" });
@@ -158,6 +158,8 @@
     };
     let s = mkStream(cur);
     ov.querySelector(".vid").appendChild(s);
+    // Kamera-Vorschau: gespeichertes Bild zeigen, bis der Livestream läuft
+    if (opts?.cache !== false) snapCover(hass, entity, ov.querySelector(".vid"), ov.querySelector(".vid"), "contain");
     const bar = ov.querySelector(".bar");
     const msg = ov.querySelector(".msg");
     const menu = ov.querySelector(".menu");
@@ -563,6 +565,63 @@
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const isDe = (hass) => (hass?.locale?.language || hass?.language || "de").startsWith("de");
+  // Kamera-Vorschau: letztes Hintergrundbild von Home Assistant (Eintrag „Kamera-Vorschau“), sonst null
+  const SNAP = {};
+  const snapFetch = async (hass, cam) => {
+    const c = SNAP[cam];
+    if (c && Date.now() - c.at < 5000) return c.p;
+    const p = (async () => {
+      try {
+        const r = await hass.fetchWithAuth(`/api/glass_cards/snapshot/${cam}`, { cache: "no-store" });
+        if (!r.ok) return null;
+        const t = Date.parse(r.headers.get("X-Glass-Time") || "") || 0;
+        return { url: URL.createObjectURL(await r.blob()), t };
+      } catch (e) { return null; }
+    })();
+    SNAP[cam] = { at: Date.now(), p };
+    return p;
+  };
+  // eigenes Bild bzw. Video einer Karte schon sichtbar? (sucht durch die Shadow-DOMs)
+  const mediaReady = (root, depth = 0) => {
+    if (!root || depth > 8) return false;
+    const r = root.shadowRoot || root;
+    for (const el of r.querySelectorAll("img, video")) {
+      if (el.tagName === "IMG" ? el.complete && el.naturalWidth > 0 : el.readyState >= 2) return true;
+    }
+    for (const el of r.querySelectorAll("*")) if (el.shadowRoot && mediaReady(el, depth + 1)) return true;
+    return false;
+  };
+  const snapAge = (hass, t) => {
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 3) return "";
+    const d = new Date(t);
+    const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return isDe(hass) ? `Stand ${hm}` : `As of ${hm}`;
+  };
+  // Vorschaubild über ein Element legen, bis dessen eigenes Bild geladen ist (höchstens 30 s)
+  const snapCover = async (hass, cam, host, media, fit) => {
+    if (!cam || mediaReady(media)) return;
+    const snap = await snapFetch(hass, cam);
+    if (!snap || !host.isConnected || mediaReady(media)) return;
+    const o = document.createElement("div");
+    o.className = "gc-snap";
+    o.style.cssText = "position:absolute;inset:0;left:0;top:0;transform:none;width:auto;height:auto;z-index:1;pointer-events:none;border-radius:inherit;overflow:hidden;transition:opacity .35s;background:#000";
+    o.innerHTML = `<img alt="" style="width:100%;height:100%;object-fit:${fit === "contain" ? "contain" : "cover"};display:block"><span style="position:absolute;right:6px;bottom:6px;padding:1px 7px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:600;font-family:inherit"></span>`;
+    o.querySelector("img").src = snap.url;
+    const age = snapAge(hass, snap.t);
+    const lab = o.querySelector("span");
+    if (age) lab.textContent = age; else lab.remove();
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    host.appendChild(o);
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      if (!o.isConnected || mediaReady(media) || Date.now() - t0 > 30000) {
+        clearInterval(iv);
+        o.style.opacity = "0";
+        setTimeout(() => o.remove(), 400);
+      }
+    }, 250);
+  };
   const isLight = (style, hass) =>
     style === "light" || ((style || "auto") === "auto" && hass?.themes?.darkMode === false);
 
@@ -1730,6 +1789,11 @@
         if (w._gcKey !== key) { w._gcKey = key; try { w.setConfig(cw); } catch (e) { /* noch nicht geladen */ } }
         if (this._hass) w.hass = this._hass;
         slot.appendChild(w);
+        // Kamera-Vorschau: gespeichertes Hintergrundbild zeigen, bis das Bild der Kamera da ist (einmal je Kartenelement)
+        if (isCam(it.card) && it.card.entity && it.cam_cache !== false && !w._gcSnap && this._hass) {
+          w._gcSnap = true;
+          setTimeout(() => snapCover(this._hass, it.card.entity, slot, w, it.card.fit_mode), 60);
+        }
       });
       this.shadowRoot.querySelectorAll(".win[data-g]").forEach((slot) => {
         const i = Number(slot.dataset.g);
@@ -1770,7 +1834,7 @@
             e.stopPropagation();
             if (Date.now() - (slot._camT || 0) < 600) return;
             slot._camT = Date.now();
-            camPopup(() => this._hass, it.card.entity, it.cam_hide || [], !!it.cam_nolabel, it.cam_order || [], !!it.cam_siren_safe, { ring: it.cam_ring_popup !== false, minutes: Number(it.cam_ring_minutes) || 5, door: it.cam_door || null, qText: !!it.cam_quality_text, qBadge: !!it.cam_quality_badge, callLayout: it.cam_call_layout || (it.cam_call_big ? "row" : "normal"), doorConfirm: it.cam_door_confirm !== false });
+            camPopup(() => this._hass, it.card.entity, it.cam_hide || [], !!it.cam_nolabel, it.cam_order || [], !!it.cam_siren_safe, { ring: it.cam_ring_popup !== false, minutes: Number(it.cam_ring_minutes) || 5, door: it.cam_door || null, qText: !!it.cam_quality_text, qBadge: !!it.cam_quality_badge, callLayout: it.cam_call_layout || (it.cam_call_big ? "row" : "normal"), doorConfirm: it.cam_door_confirm !== false, cache: it.cam_cache !== false });
           };
           slot.onclick = open;
           slot._camOpen = open;
@@ -1883,7 +1947,7 @@
       graph_ranges: [["1", "1 Stunde"], ["6", "6 Stunden"], ["12", "12 Stunden"], ["24", "1 Tag"], ["48", "2 Tage"], ["168", "1 Woche"], ["720", "1 Monat"]],
       graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von", gauge_max: "Füllstand bis", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (°C)", mold_above: "Schimmel-Warnung ab (%)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
-      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel", cam_hide: "Knöpfe ausblenden (nur vorhandene werden gezeigt)", cam_nolabel: "Beschriftung der Knöpfe ausblenden (nur Symbole)", cam_quality_text: "Bildqualität als Text im Knopf (Flüssig/HQ/Auto statt Symbol)", cam_quality_badge: "Bildqualität beim Öffnen und Umschalten kurz oben links im Bild zeigen", cam_siren_safe: "Sirene: erstes Tippen schaltet vorsorglich aus (falls ihr Zustand unbekannt ist)", cam_order: "Reihenfolge der Knöpfe (zum Verschieben ziehen)", cam_ring_tile: "Türklingel: Klingeln auf der Kachel anzeigen", cam_call_layout: "Türklingel: Telefon-Knopf", cam_call_layouts: [["normal", "Normal in der Reihe"], ["row", "Groß in der Mitte der Reihe"], ["below", "Groß mittig unter der Reihe"]], cam_ring_open: "Türklingel: nach dem Klingeln Pop-up beim Öffnen des Dashboards gleich zeigen", cam_door: "Türöffner (optional: Schloss, Taster, Schalter oder Skript)", cam_door_confirm: "Türöffner: zweimal tippen zum Öffnen (Sicherheitsabfrage)", cam_ring_popup: "Türklingel: Telefon-Knopf im Pop-up blinkt nach dem Klingeln", cam_ring_minutes: "Türklingel: Klingeln so lange anzeigen", cam_btns: [["call", "Telefon (nur Türklingeln)"], ["door", "Türöffner"], ["quality", "Bildqualität (Flüssig/HQ/Auto)"], ["siren", "Sirene"], ["sound", "Ton"], ["light", "Licht"], ["talk", "Sprechen"], ["reply", "Antwort"], ["full", "Vollbild"], ["more", "Details"]],
+      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel", cam_hide: "Knöpfe ausblenden (nur vorhandene werden gezeigt)", cam_nolabel: "Beschriftung der Knöpfe ausblenden (nur Symbole)", cam_quality_text: "Bildqualität als Text im Knopf (Flüssig/HQ/Auto statt Symbol)", cam_quality_badge: "Bildqualität beim Öffnen und Umschalten kurz oben links im Bild zeigen", cam_cache: "Beim Öffnen sofort das Hintergrundbild zeigen (braucht den Eintrag „Kamera-Vorschau“ in Glass Cards)", cam_siren_safe: "Sirene: erstes Tippen schaltet vorsorglich aus (falls ihr Zustand unbekannt ist)", cam_order: "Reihenfolge der Knöpfe (zum Verschieben ziehen)", cam_ring_tile: "Türklingel: Klingeln auf der Kachel anzeigen", cam_call_layout: "Türklingel: Telefon-Knopf", cam_call_layouts: [["normal", "Normal in der Reihe"], ["row", "Groß in der Mitte der Reihe"], ["below", "Groß mittig unter der Reihe"]], cam_ring_open: "Türklingel: nach dem Klingeln Pop-up beim Öffnen des Dashboards gleich zeigen", cam_door: "Türöffner (optional: Schloss, Taster, Schalter oder Skript)", cam_door_confirm: "Türöffner: zweimal tippen zum Öffnen (Sicherheitsabfrage)", cam_ring_popup: "Türklingel: Telefon-Knopf im Pop-up blinkt nach dem Klingeln", cam_ring_minutes: "Türklingel: Klingeln so lange anzeigen", cam_btns: [["call", "Telefon (nur Türklingeln)"], ["door", "Türöffner"], ["quality", "Bildqualität (Flüssig/HQ/Auto)"], ["siren", "Sirene"], ["sound", "Ton"], ["light", "Licht"], ["talk", "Sprechen"], ["reply", "Antwort"], ["full", "Vollbild"], ["more", "Details"]],
       spacer_style: "Darstellung des Trenners", space_above: "Abstand oben (px, negativ = näher)", space_below: "Abstand unten (px, negativ = näher)", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
       look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
@@ -1900,7 +1964,7 @@
       graph_ranges: [["1", "1 hour"], ["6", "6 hours"], ["12", "12 hours"], ["24", "1 day"], ["48", "2 days"], ["168", "1 week"], ["720", "1 month"]],
       graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from", gauge_max: "Gauge to", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
-      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target", cam_hide: "Hide buttons (only available ones are shown)", cam_nolabel: "Hide button labels (icons only)", cam_quality_text: "Picture quality as text in the button (instead of an icon)", cam_quality_badge: "Briefly show the picture quality at the top left when opening and switching", cam_siren_safe: "Siren: first tap turns it off as a precaution (when its state is unknown)", cam_order: "Button order (drag to move)", cam_ring_tile: "Doorbell: show the ring on the tile", cam_call_layout: "Doorbell: phone button", cam_call_layouts: [["normal", "Normal in the row"], ["row", "Large in the middle of the row"], ["below", "Large, centered below the row"]], cam_ring_open: "Doorbell: open the pop-up right away when the dashboard is opened after a ring", cam_door: "Door opener (optional: lock, button, switch or script)", cam_door_confirm: "Door opener: tap twice to open (safety check)", cam_ring_popup: "Doorbell: phone button in the pop-up blinks after a ring", cam_ring_minutes: "Doorbell: show the ring for", cam_btns: [["call", "Phone (doorbells only)"], ["door", "Door opener"], ["quality", "Picture quality (smooth/HQ/auto)"], ["siren", "Siren"], ["sound", "Sound"], ["light", "Light"], ["talk", "Talk"], ["reply", "Reply"], ["full", "Full screen"], ["more", "Details"]],
+      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target", cam_hide: "Hide buttons (only available ones are shown)", cam_nolabel: "Hide button labels (icons only)", cam_quality_text: "Picture quality as text in the button (instead of an icon)", cam_quality_badge: "Briefly show the picture quality at the top left when opening and switching", cam_cache: "Show the background image right away when opening (needs the Glass Cards entry \"Camera preview\")", cam_siren_safe: "Siren: first tap turns it off as a precaution (when its state is unknown)", cam_order: "Button order (drag to move)", cam_ring_tile: "Doorbell: show the ring on the tile", cam_call_layout: "Doorbell: phone button", cam_call_layouts: [["normal", "Normal in the row"], ["row", "Large in the middle of the row"], ["below", "Large, centered below the row"]], cam_ring_open: "Doorbell: open the pop-up right away when the dashboard is opened after a ring", cam_door: "Door opener (optional: lock, button, switch or script)", cam_door_confirm: "Door opener: tap twice to open (safety check)", cam_ring_popup: "Doorbell: phone button in the pop-up blinks after a ring", cam_ring_minutes: "Doorbell: show the ring for", cam_btns: [["call", "Phone (doorbells only)"], ["door", "Door opener"], ["quality", "Picture quality (smooth/HQ/auto)"], ["siren", "Siren"], ["sound", "Sound"], ["light", "Light"], ["talk", "Talk"], ["reply", "Reply"], ["full", "Full screen"], ["more", "Details"]],
       spacer_style: "Spacer style", space_above: "Space above (px, negative = closer)", space_below: "Space below (px, negative = closer)", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
       look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
@@ -1967,6 +2031,7 @@
           const cf = { ...camFields(it.card, it), ...(it.cam_tap ? { cam_tap: it.cam_tap } : {}) };
           sc.push({ name: "cam_view", selector: { select: { mode: "dropdown", options: this._l.cam_views.map(([value, label]) => ({ value, label })) } } });
           sc.push({ name: "cam_tap", selector: { select: { mode: "dropdown", options: this._l.cam_taps.map(([value, label]) => ({ value, label })) } } });
+          sc.push({ name: "cam_cache", selector: { boolean: {} } });
           if (cf.cam_tap === "navigate") sc.push({ name: "cam_path", selector: { navigation: {} } });
           if (cf.cam_tap === "glass") sc.push({ name: "cam_hide", selector: { select: { multiple: true, mode: "list", options: this._l.cam_btns.map(([value, label]) => ({ value, label })) } } });
           if (cf.cam_tap === "glass") sc.push({ name: "cam_order", selector: { select: { multiple: true, reorder: true, mode: "dropdown", options: this._l.cam_btns.map(([value, label]) => ({ value, label })) } } });
