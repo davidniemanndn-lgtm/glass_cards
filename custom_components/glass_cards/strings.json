@@ -139,7 +139,9 @@
         },
         "menu_options": {
           "settings": "Settings",
-          "test": "Send test notification"
+          "test": "Send test notification",
+          "test_delay": "Send test notification in 15 seconds (to switch the display off)",
+          "simulate": "Simulate a ring in 15 seconds (notification, tile and pop-up)"
         }
       },
       "settings": {
@@ -188,7 +190,9 @@
     "abort": {
       "test_sent": "Test notification sent to: {targets}",
       "test_none": "No devices are selected. Choose them under Settings first.",
-      "not_loaded": "The doorbell is not loaded right now. Check the entry."
+      "not_loaded": "The doorbell is not loaded right now. Check the entry.",
+      "test_later": "The test notification will be sent to {targets} in 15 seconds. Lock the phone now.",
+      "simulate_later": "In 15 seconds the doorbell rings (simulated): notification to the selected devices, the tile shows the ring and the pop-up opens. Lock the phone now if you want to see the lock screen."
     }
   },
   "issues": {
