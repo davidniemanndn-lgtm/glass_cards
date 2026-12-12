@@ -1284,6 +1284,9 @@
       font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       color: var(--bt, var(--pz-text)); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); }
     ha-card.card.light .btn .val { background: rgba(15, 23, 42, 0.06); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10); }
+    /* Wert-Pille oben rechts über dem Symbol-Ring zeichnen und deckend hinterlegen, damit der Ring sie nicht überdeckt */
+    .btn .val:not(.ring):not(.below) { z-index: 2; background: color-mix(in srgb, var(--pz-base) 86%, #ffffff 14%); }
+    ha-card.card.light .btn .val:not(.ring):not(.below) { background: color-mix(in srgb, #ffffff 90%, #0f172a 10%); }
     /* Messwert unter dem Namen (value_position: bottom), für schmale Buttons */
     .btn .val.below { position: static; margin-top: 2px; max-width: 100%; }
     /* Einzelbutton in Soft/Halo: die erhabene Kachel ist selbst die Karte (kein doppelter Rahmen) */
