@@ -210,6 +210,22 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
     """Einstellungen für Abfuhrdaten (Zeitraum, Ausblenden) bzw. Standort-Wetter; beide mit „Meldungen“."""
 
     async def async_step_init(self, user_input=None):
+        # Türklingel: erst ein Menü (Einstellungen oder Test-Benachrichtigung)
+        if self.config_entry.data.get(CONF_KIND) == KIND_DOORBELL:
+            return self.async_show_menu(step_id="init", menu_options=["settings", "test"])
+        return await self.async_step_settings(user_input)
+
+    async def async_step_test(self, user_input=None):
+        """Test-Benachrichtigung an die ausgewählten Geräte senden."""
+        bell = self.hass.data.get(DOMAIN, {}).get(f"{self.config_entry.entry_id}_doorbell")
+        if bell is None:
+            return self.async_abort(reason="not_loaded")
+        targets = await bell.send_test()
+        if not targets:
+            return self.async_abort(reason="test_none")
+        return self.async_abort(reason="test_sent", description_placeholders={"targets": ", ".join(targets)})
+
+    async def async_step_settings(self, user_input=None):
         waste = self.config_entry.data.get(CONF_KIND) == KIND_WASTE
         bell = self.config_entry.data.get(CONF_KIND) == KIND_DOORBELL
         current = dict(self.config_entry.options)
@@ -226,4 +242,5 @@ class WasteOptionsFlow(config_entries.OptionsFlow):
             data[CONF_OUTAGE_MINUTES] = int(notify.get(CONF_OUTAGE_MINUTES, DEFAULT_OUTAGE_MINUTES))
             return self.async_create_entry(data=data)
         schema = _options_schema(current).schema if waste else _doorbell_schema(self.hass, current) if bell else {}
-        return self.async_show_form(step_id="init", data_schema=vol.Schema({**schema, **_notify_section(current)}))
+        step = "settings" if bell else "init"
+        return self.async_show_form(step_id=step, data_schema=vol.Schema({**schema, **_notify_section(current)}))

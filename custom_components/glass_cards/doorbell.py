@@ -142,11 +142,21 @@ class Doorbell:
         for target in self.opt(CONF_TARGETS, []) or []:
             self.hass.async_create_task(self._send(target, when))
 
-    async def _send(self, target: str, when: datetime) -> None:
+    async def send_test(self) -> list[str]:
+        """Test-Benachrichtigung an alle ausgewählten Geräte; gibt die Geräte zurück."""
+        targets = list(self.opt(CONF_TARGETS, []) or [])
+        now = dt_util.utcnow()
+        for target in targets:
+            await self._send(target, now, test=True)
+        return targets
+
+    async def _send(self, target: str, when: datetime, test: bool = False) -> None:
         german = (self.hass.config.language or "").startswith("de")
         title = self.entry.title
         local = dt_util.as_local(when).strftime("%H:%M")
         message = f"Es hat um {local} Uhr geklingelt." if german else f"Someone rang at {local}."
+        if test:
+            message = f"Test: so sieht die Klingel-Benachrichtigung aus ({local} Uhr)." if german else f"Test: this is what the doorbell notification looks like ({local})."
         data: dict = {"tag": f"glass_doorbell_{self.entry.entry_id}", "group": "glass_doorbell"}
         if self.opt(CONF_IMAGE, DEFAULT_IMAGE):
             data["image"] = f"/api/camera_proxy/{self.camera}"
