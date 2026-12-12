@@ -254,7 +254,7 @@ Any Home Assistant card (camera stream, thermostat, cards from other integration
 
 - **Size**: full width (default) or **like a button** – the card then fills one tile (with *Width* in columns), cropped to the centre.
 - **Keep the card's own frame**: off by default, so the card blends into the tile card.
-- **Cameras** (picture card with a camera): choose *Live stream* or *Still image*, and on tap either a *pop-up with the live image*, a *Glass pop-up with buttons* (talk if the camera supports two-way audio and the page is opened via https, sound, floodlight, siren with a second tap to confirm, quick replies, full screen, details) or *go to a dashboard*. Buttons you don't need can be hidden with *Hide buttons*, their order changed by dragging in *Button order*, and their labels hidden.
+- **Cameras** (picture card with a camera): choose *Live stream* or *Still image*, and on tap either a *pop-up with the live image*, a *Glass pop-up with buttons* (talk if the camera supports two-way audio and the page is opened via https, sound, floodlight, siren with a second tap to confirm, a 15 s countdown and a tap to stop it again; the countdown is shown again if you reopen the pop-up, quick replies, full screen, details) or *go to a dashboard*. Buttons you don't need can be hidden with *Hide buttons*, their order changed by dragging in *Button order*, and their labels hidden. The option *Siren: first tap turns it off as a precaution* (off by default) sends an extra *off* on the first tap, for sirens that do not report their state.
 
 ```yaml
 - type: card
