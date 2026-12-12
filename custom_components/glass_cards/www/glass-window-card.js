@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.57";
+  const VERSION = "2026.12.58";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -21,7 +21,7 @@
 
   const DEFAULTS = {
     show_clock: false, clock_seconds: true, night_mode: false, night_color: "#ff8c00", night_icons: false, clock_color: "", clock_night: false, show_weather: true, show_waste: true, days: 14, count: 3,
-    card_style: "prism_auto", height: 0, radius: 12, show_date: true, more_position: "below", more_names: false,
+    card_style: "prism_auto", height: 0, radius: 12, show_date: true, stale_dot: true, more_position: "below", more_names: false,
   };
 
   // Farbnamen (wie im Farbwähler von HA) → Farbtöne der Karte
@@ -674,6 +674,8 @@
     .sec.waste .ic ha-icon { --mdc-icon-size: 28px; filter: none; }
     .txt { min-width: 0; }
     .sec.waste.dimmed { opacity: 0.45; }
+    .sec.waste { position: relative; }
+    .sec.waste .stale { position: absolute; top: 6px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 6px rgba(239,68,68,0.8); }
     .sec.clock-only { justify-content: center; }
     .sec.empty { justify-content: center; color: var(--pz-muted); font-size: 14px; }
     .big .dt { font: inherit; color: inherit; }
@@ -844,7 +846,15 @@
       const s = styleFor(first.type, types);
       // Datum als (TT.MM.JJJJ) hinter „in x Tagen“
       const date = c.show_date !== false ? ` <span class="dt">(${esc(fmtDate(first.date, c.date_format, lang))})</span>` : "";
-      return `<div class="sec waste${c.more_position === "side" ? "" : " below"}" style="--c:${s.color}">
+      // Roter Punkt: Quelle liefert gerade nichts, gezeigt werden gespeicherte Termine
+      let stale = "";
+      if (st.attributes?.stale && c.stale_dot !== false) {
+        const since = st.attributes.stale_since ? new Date(st.attributes.stale_since) : null;
+        const when = since && !Number.isNaN(since.getTime()) ? since.toLocaleString(lang, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+        const tip = isDe(this._hass) ? `Gespeicherte Termine – die Quelle liefert gerade keine Daten${when ? ` (Stand ${when})` : ""}` : `Saved dates – the source delivers no data right now${when ? ` (as of ${when})` : ""}`;
+        stale = `<span class="stale" title="${esc(tip)}"></span>`;
+      }
+      return `<div class="sec waste${c.more_position === "side" ? "" : " below"}" style="--c:${s.color}">${stale}
           <div class="main">
             <div class="ic"><ha-icon icon="${esc(s.icon)}"></ha-icon></div>
             <div class="txt">
@@ -944,7 +954,7 @@ ha-card.card.embedded::before, ha-card.card.embedded::after { display: none !imp
       show_waste: "Müllabfuhr anzeigen", entity: "Müll-Entität (Glass Cards oder Waste Collection Schedule)",
       waste_users: "Müllabfuhr sichtbar für (Haken = sieht die Müllabfuhr)",
       days: "Zeitraum (Tage)", count: "Anzahl weitere Leerungen",
-      card_style: "Design", height: "Mindesthöhe (px, 0 = automatisch)", radius: "Eckenradius (px)", show_date: "Datum der nächsten Leerung anzeigen", date_format: "Datumsformat (Auswahl oder eigenes Muster: DD, MM, YYYY, ddd, MMMM …)", date_auto: "Automatisch (Sprache und Region von Home Assistant)", more_position: "Weitere Leerungen", more_names: "Namen der weiteren Leerungen anzeigen", pos: [["below", "unter der nächsten Leerung"], ["side", "rechts daneben"]],
+      card_style: "Design", height: "Mindesthöhe (px, 0 = automatisch)", radius: "Eckenradius (px)", stale_dot: "Roter Punkt, wenn gespeicherte statt aktueller Termine gezeigt werden", show_date: "Datum der nächsten Leerung anzeigen", date_format: "Datumsformat (Auswahl oder eigenes Muster: DD, MM, YYYY, ddd, MMMM …)", date_auto: "Automatisch (Sprache und Region von Home Assistant)", more_position: "Weitere Leerungen", more_names: "Namen der weiteren Leerungen anzeigen", pos: [["below", "unter der nächsten Leerung"], ["side", "rechts daneben"]],
       match: "Erkennen an (Stichwörter, kommagetrennt)", name: "Anzeigename (optional)", icon: "Symbol", color: "Farbe",
       types: "Abfallarten", add: "Abfallart hinzufügen", reset: "Standard wiederherstellen",
       hint: "Die erste passende Zeile gilt. Groß-/Kleinschreibung egal.",
@@ -956,7 +966,7 @@ ha-card.card.embedded::before, ha-card.card.embedded::after { display: none !imp
       show_waste: "Show waste pickup", entity: "Waste entity (Glass Cards or Waste Collection Schedule)",
       waste_users: "Waste pickup visible for (checked = sees it)",
       days: "Window (days)", count: "Number of further pickups",
-      card_style: "Style", height: "Minimum height (px, 0 = auto)", radius: "Corner radius (px)", show_date: "Show date of next pickup", date_format: "Date format (pick one or type a pattern: DD, MM, YYYY, ddd, MMMM …)", date_auto: "Automatic (language and region of Home Assistant)", more_position: "Further pickups", more_names: "Show names of further pickups", pos: [["below", "below the next pickup"], ["side", "to the right"]],
+      card_style: "Style", height: "Minimum height (px, 0 = auto)", radius: "Corner radius (px)", stale_dot: "Red dot when saved instead of current dates are shown", show_date: "Show date of next pickup", date_format: "Date format (pick one or type a pattern: DD, MM, YYYY, ddd, MMMM …)", date_auto: "Automatic (language and region of Home Assistant)", more_position: "Further pickups", more_names: "Show names of further pickups", pos: [["below", "below the next pickup"], ["side", "to the right"]],
       match: "Match (keywords, comma separated)", name: "Display name (optional)", icon: "Icon", color: "Color",
       types: "Waste types", add: "Add waste type", reset: "Restore defaults",
       hint: "The first matching row wins. Case does not matter.",
@@ -1004,6 +1014,7 @@ ha-card.card.embedded::before, ha-card.card.embedded::after { display: none !imp
           { name: "count", selector: { number: { min: 0, max: 6, step: 1, mode: "box" } } },
         ] },
         { name: "show_date", selector: { boolean: {} } },
+        { name: "stale_dot", selector: { boolean: {} } },
         { name: "date_format", selector: { select: { mode: "dropdown", custom_value: true, options: DATE_FORMATS.map((f) => ({ value: f, label: f === "auto" ? l.date_auto : `${fmtDate("2026-12-14", f, this._hass?.locale?.language || "de")}  (${f})` })) } } },
         { name: "more_position", selector: { select: { mode: "dropdown", options: l.pos.map(([value, label]) => ({ value, label })) } } },
         { name: "more_names", selector: { boolean: {} } },
