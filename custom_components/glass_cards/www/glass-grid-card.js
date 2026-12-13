@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.75";
+  const VERSION = "2026.12.76";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -634,7 +634,7 @@
   const colorFor = (item, c, hass) => {
     const tint = tintOf(c, hass);
     const base = tint ? toCss(tint.color) : null;
-    const rule = stateRule(item, hass);
+    const rule = stateRule(item, hass, c);
     // Symbole: Zustandsfarbe > Nachtfarbe > eigene Symbolfarbe (icon_color) > Standard-Hellblau; die Tagesfarbe gilt nur für Text
     const icon = rule ? toCss(rule.color) : tint?.night ? base : c.icon_color ? toCss(c.icon_color) : null;
     return { icon, text: base, blink: rule && rule.blink ? Math.max(0.2, Number(rule.speed) || 1) : 0 };
@@ -885,12 +885,13 @@
   const withValue = (hass, prevEntity, v) => (v.entity && v.entity !== prevEntity && !v.value_entity
     ? { ...v, value_entity: suggestValue(hass, v.entity) || undefined } : v);
 
-  const rulesFor = (it) => (Array.isArray(it.state_colors) ? it.state_colors
+  // Option binary_on_color (Karte): Anzeigen (Binärsensoren) bei „an“ wie Schalter gelb färben
+  const rulesFor = (it, c) => (Array.isArray(it.state_colors) ? it.state_colors
     : domainOf(it.entity) === "alarm_control_panel" ? DEFAULT_ALARM_RULES
-    : ON_DOMAINS.includes(domainOf(it.entity)) ? DEFAULT_ON_RULES : []);
-  const stateRule = (it, hass) => {
+    : ON_DOMAINS.includes(domainOf(it.entity)) || (c?.binary_on_color && domainOf(it.entity) === "binary_sensor") ? DEFAULT_ON_RULES : []);
+  const stateRule = (it, hass, c) => {
     const st = it.entity ? hass?.states?.[it.entity] : null;
-    return st ? rulesFor(it).find((r) => matchState(r.state, st.state)) || null : null;
+    return st ? rulesFor(it, c).find((r) => matchState(r.state, st.state)) || null : null;
   };
 
   /** Editor für die Zustandsliste eines Buttons. */
@@ -1801,7 +1802,7 @@
         let w = this._wins[`g${i}`];
         if (!w) { w = document.createElement(CARD); this._wins[`g${i}`] = w; }
         const { type, ...rest } = it;
-        const cw = { ...DEFAULTS, look: c.look, icon_style: c.icon_style, card_style: c.card_style, night_mode: c.night_mode, night_color: c.night_color, night_central: c.night_central, day_mode: c.day_mode, day_color: c.day_color, ...rest, items: it.items || [], _embedded: true };
+        const cw = { ...DEFAULTS, look: c.look, icon_style: c.icon_style, card_style: c.card_style, night_mode: c.night_mode, night_color: c.night_color, night_central: c.night_central, day_mode: c.day_mode, day_color: c.day_color, binary_on_color: c.binary_on_color, ...rest, items: it.items || [], _embedded: true };
         const key = JSON.stringify(cw);
         if (w._gcKey !== key) { w._gcKey = key; w.setConfig(cw); }
         if (this._hass) w.hass = this._hass;
@@ -1942,7 +1943,7 @@
   const EL = {
     de: {
       sec_look: "Darstellung", sec_button: "Button", columns: "Spalten", button_height: "Button-Höhe (px)", icon_size: "Symbolgröße (px)", radius: "Eckenradius (px)", card_style: "Design",
-      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Beim Tippen", hold_action: "Beim Gedrückthalten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", act_vacuum: "Saugroboter-Steuerung im Glass-Pop-up", acts: [["navigate", "Navigieren zu Dashboard oder Link"], ["toggle", "Entität schalten (an/aus)"], ["more-info", "Details der Entität öffnen"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
+      night_title: "Nachtfarbe (bei Sonnenuntergang)", tap_action: "Beim Tippen", hold_action: "Beim Gedrückthalten", alarm_mode: "Modus beim Scharfschalten (Alarmanlage)", confirm: "Vor dem Schalten nachfragen (ohne Einstellung: bei Alarmanlage und Schloss ja)", act_vacuum: "Saugroboter-Steuerung im Glass-Pop-up", acts: [["navigate", "Navigieren zu Dashboard oder Link"], ["toggle", "Entität schalten (an/aus)"], ["more-info", "Details der Entität öffnen"], ["none", "Nichts"]], state_colors: "Symbolfarbe nach Zustand (nur das Symbol)", binary_on_color: "Anzeigen (Binärsensoren) bei „an“ gelb färben wie Schalter (z. B. Fenster offen, Bewegung erkannt)", rules_hint: "Zustand der Entität oben. Der erste passende Eintrag gilt, * am Ende passt auf alle, die so beginnen (z. B. armed_*). „Zustand hinzufügen“ trägt den aktuellen Zustand ein. Ohne eigene Liste: Schalter und Licht an = gelb; Alarmanlage ausgelöst rot blinkend, Verzögerung gelb blinkend, scharf grün.", add_state: "Zustand hinzufügen", blink: "Blinken", speed: "Takt (s)", colors_title: "Farben", day_title: "Tagesfarbe (Standard)", day_mode: "Eigene Tagesfarbe verwenden (sonst Farbe des HA-Designs)", day_color: "Tagesfarbe (Feld anklicken oder Hex-Wert eingeben)", night_sub: "Nachtfarbe (bei Sonnenuntergang)", night_central: "Zentrale Farben verwenden (Tages- und Nachtfarbe gleich für alle Glass-Karten mit diesem Schalter)", width_hint: "Die Breite stellst du im Tab „Layout“ ein (mindestens 3 von 12 Spalten).", night_mode: "Bei Sonnenuntergang einfärben", night_color: "Nachtfarbe (Feld anklicken oder Hex-Wert eingeben)",
       name: "Name", icon: "Symbol", group_title: "Bezeichnung",
       helpers: { name: "Leer = Name der Entität", room_type: "Bestimmt Idealbereich (grün) und Schimmel-Grenze", icon: "Leer = Symbol der Entität", span: "Leer = 1 Spalte", value_entity: "Leer = kein Messwert",
         gauge_min: "Leer = automatisch passend zur Einheit (°C −20, % 0, W 0)", gauge_max: "Leer = automatisch passend zur Einheit (°C 40, % 100, W 1000)",
@@ -1959,7 +1960,7 @@
     },
     en: {
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
-      night_title: "Night color (after sunset)", tap_action: "On tap", hold_action: "On hold", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", act_vacuum: "Robot vacuum controls in a Glass pop-up", acts: [["navigate", "Go to dashboard or link"], ["toggle", "Switch the entity (on/off)"], ["more-info", "Open entity details"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
+      night_title: "Night color (after sunset)", tap_action: "On tap", hold_action: "On hold", alarm_mode: "Arm mode (alarm panel)", confirm: "Ask before switching (default: yes for alarm panels and locks)", act_vacuum: "Robot vacuum controls in a Glass pop-up", acts: [["navigate", "Go to dashboard or link"], ["toggle", "Switch the entity (on/off)"], ["more-info", "Open entity details"], ["none", "Nothing"]], state_colors: "Icon color by state (icon only)", binary_on_color: "Color indicators (binary sensors) yellow when on, like switches (e.g. window open, motion detected)", rules_hint: "State of the entity above. The first matching row wins; * at the end matches everything starting like that (e.g. armed_*). “Add state” fills in the current state. Without an own list: switches and lights on = yellow; alarm panel triggered red blinking, pending yellow blinking, armed green.", add_state: "Add state", blink: "Blink", speed: "Interval (s)", colors_title: "Colors", day_title: "Day color (default)", day_mode: "Use own day color (else the HA theme color)", day_color: "Day color (click the swatch or enter a hex value)", night_sub: "Night color (after sunset)", night_central: "Use central colors (same day and night color for all Glass cards with this switch)", width_hint: "Set the width in the Layout tab (at least 3 of 12 columns).", night_mode: "Tint after sunset", night_color: "Night color (click the swatch or enter a hex value)",
       name: "Name", icon: "Icon", group_title: "Label",
       helpers: { name: "Empty = entity name", room_type: "Sets the ideal range (green) and the mold limit", icon: "Empty = entity icon", span: "Empty = 1 column", value_entity: "Empty = no value",
         gauge_min: "Empty = automatic by unit (°C −20, % 0, W 0)", gauge_max: "Empty = automatic by unit (°C 40, % 100, W 1000)",
@@ -2135,6 +2136,7 @@
         ...(this._config?._nested ? [] : [
         { type: "expandable", name: "sec_card_style", flatten: true, expanded: true, schema: [
           sel("look", l.looks), sel("icon_style", l.icon_styles), sel("card_style", l.styles),
+          { name: "binary_on_color", selector: { boolean: {} } },
         ] },
         ]),
         { type: "expandable", name: "sec_card_type", flatten: true, expanded: true, schema: [
@@ -2521,6 +2523,7 @@
       return [
         { type: "expandable", name: "sec_card_style", flatten: true, expanded: true, schema: [
           sel("look", l.looks), sel("icon_style", l.icon_styles), sel("card_style", l.styles),
+          { name: "binary_on_color", selector: { boolean: {} } },
         ] },
         { type: "expandable", name: "sec_card_type", flatten: true, expanded: true, schema: [
           sel("value_position", l.value_positions), sel("align", l.aligns),
