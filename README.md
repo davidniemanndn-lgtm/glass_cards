@@ -213,6 +213,8 @@ A button with an `entity` but without `navigation_path` opens the entity's more-
       - { state: "armed_*", color: "#4ade80" }
 ```
 
+Card option *Color indicators (binary sensors) yellow when on* (`binary_on_color: true`, off by default, also on Glass Button and inherited by sections): binary sensors without their own list get the same yellow "on" color as switches and lights, e.g. a window that is open or motion that is detected.
+
 The first matching row wins; `*` at the end matches every state starting like that. Without own rows an `alarm_control_panel` uses exactly the rules above (plus `arming` in yellow).
 
 ---
