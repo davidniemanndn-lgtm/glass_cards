@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.74";
+  const VERSION = "2026.12.75";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -119,6 +119,8 @@
       .gc-campop.max .pn { width: 100vw; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; display: flex; flex-direction: column; }
       .gc-campop.max .vid { flex: 1 1 auto; aspect-ratio: auto; min-height: 0; }
       .gc-campop.max .vid ha-camera-stream { height: 100%; }
+      /* Vollbild am iPhone: Kopfzeile mit Schließen (✕) und Knopfleiste nicht unter Statusleiste bzw. Home-Balken */
+      .gc-campop.max .pn { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
       .gc-campop .cb.door .ci { color: #fbbf24; border-color: rgba(251,191,36,0.7); box-shadow: 0 0 16px rgba(251,191,36,0.4); }
       .gc-campop .cb.door.on .ci { background: #fbbf24; color: #1f2937; }
       .gc-campop .cb.call .ci { color: #22c55e; border-color: rgba(34,197,94,0.7); box-shadow: 0 0 16px rgba(34,197,94,0.45); }
@@ -1284,9 +1286,9 @@
       font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       color: var(--bt, var(--pz-text)); background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); }
     ha-card.card.light .btn .val { background: rgba(15, 23, 42, 0.06); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.10); }
-    /* Wert-Pille oben rechts über dem Symbol-Ring zeichnen und deckend hinterlegen, damit der Ring sie nicht überdeckt */
-    .btn .val:not(.ring):not(.below) { z-index: 2; background: color-mix(in srgb, var(--pz-base) 86%, #ffffff 14%); }
-    ha-card.card.light .btn .val:not(.ring):not(.below) { background: color-mix(in srgb, #ffffff 90%, #0f172a 10%); }
+    /* Wert-Pille oben rechts über dem Symbol-Ring zeichnen und deckend hinterlegen, damit der Ring sie nicht überdeckt (nicht beim großen Wert) */
+    .btn .val:not(.ring):not(.below):not(.big) { z-index: 2; background: color-mix(in srgb, var(--pz-base) 86%, #ffffff 14%); }
+    ha-card.card.light .btn .val:not(.ring):not(.below):not(.big) { background: color-mix(in srgb, #ffffff 90%, #0f172a 10%); }
     /* Messwert unter dem Namen (value_position: bottom), für schmale Buttons */
     .btn .val.below { position: static; margin-top: 2px; max-width: 100%; }
     /* Einzelbutton in Soft/Halo: die erhabene Kachel ist selbst die Karte (kein doppelter Rahmen) */
