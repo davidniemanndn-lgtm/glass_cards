@@ -45,6 +45,7 @@ from .detection import Detection
 from .doorbell import Doorbell
 from .outage import Outage, remove_issue
 from .alert_image import AlertImageView, remove_entry_files
+from .notify_ws import async_register as register_notify_ws
 from .snapshot import SnapshotCache, SnapshotView, remove_files
 
 PLATFORMS = ["sensor"]
@@ -71,6 +72,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(SnapshotView(hass))
     # Foto vom Auslösemoment für Klingel-/Erkennungs-Benachrichtigungen
     hass.http.register_view(AlertImageView(hass))
+    # Karten-Editor: Meldungen einer Kamera abfragen
+    register_notify_ws(hass)
 
     async def set_night(call: ServiceCall) -> None:
         entry = _cards_entry(hass)
