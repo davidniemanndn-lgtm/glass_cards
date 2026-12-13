@@ -44,6 +44,7 @@ from .const import (
 from .detection import Detection
 from .doorbell import Doorbell
 from .outage import Outage, remove_issue
+from .alert_image import AlertImageView, remove_entry_files
 from .snapshot import SnapshotCache, SnapshotView, remove_files
 
 PLATFORMS = ["sensor"]
@@ -68,6 +69,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         add_extra_js_url(hass, f"{URL_BASE}/{name}?v={version}")
     # Kamera-Vorschau: letztes Hintergrundbild für die Karten
     hass.http.register_view(SnapshotView(hass))
+    # Foto vom Auslösemoment für Klingel-/Erkennungs-Benachrichtigungen
+    hass.http.register_view(AlertImageView(hass))
 
     async def set_night(call: ServiceCall) -> None:
         entry = _cards_entry(hass)
@@ -166,6 +169,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     remove_issue(hass, entry.entry_id)
     # gespeicherte Abfuhrtermine (Ausfall-Puffer) mit entfernen
     await Store(hass, 1, f"{DOMAIN}.waste_{entry.entry_id}").async_remove()
+    # gespeicherte Fotos vom Auslösemoment mit entfernen
+    await hass.async_add_executor_job(remove_entry_files, hass, entry.entry_id)
     if entry.data.get(CONF_KIND) == KIND_SNAPSHOT:
         # gespeicherte Vorschaubilder entfernen, soweit kein anderer Eintrag die Kamera nutzt
         used = {

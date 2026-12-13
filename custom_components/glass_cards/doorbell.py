@@ -7,6 +7,7 @@ Ereignis-Entität (device_class doorbell). Bei jedem Klingeln:
 """
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from datetime import datetime
 import logging
@@ -19,10 +20,12 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
+from .alert_image import capture
 from .const import (
     CONF_CAMERA,
     CONF_COOLDOWN,
     CONF_IMAGE,
+    CONF_IMAGE_STILL,
     CONF_NOTIFY,
     CONF_OPEN_PATH,
     CONF_RING,
@@ -30,6 +33,7 @@ from .const import (
     CONF_URGENT,
     DEFAULT_COOLDOWN,
     DEFAULT_IMAGE,
+    DEFAULT_IMAGE_STILL,
     DEFAULT_NOTIFY,
     DEFAULT_URGENT,
     DOMAIN,
@@ -143,16 +147,22 @@ class Doorbell:
         if self._last_notify and (when - self._last_notify).total_seconds() < cooldown:
             return
         self._last_notify = when
-        for target in self.opt(CONF_TARGETS, []) or []:
-            self.hass.async_create_task(self._send(target, when))
+        self.hass.async_create_task(self.notify_all(when))
+
+    async def notify_all(self, when: datetime, what: str | None = None, test: bool = False) -> list[str]:
+        """Alle ausgewählten Geräte benachrichtigen; bei der Option „Foto vom Auslösemoment“ einmal ein Standbild holen."""
+        targets = list(self.opt(CONF_TARGETS, []) or [])
+        if not targets:
+            return targets
+        still = None
+        if self.opt(CONF_IMAGE, DEFAULT_IMAGE) and self.opt(CONF_IMAGE_STILL, DEFAULT_IMAGE_STILL):
+            still = await capture(self.hass, self.entry.entry_id, self.camera)
+        await asyncio.gather(*(self._send(t, when, test=test, what=what, still=still) for t in targets))
+        return targets
 
     async def send_test(self) -> list[str]:
         """Test-Benachrichtigung an alle ausgewählten Geräte; gibt die Geräte zurück."""
-        targets = list(self.opt(CONF_TARGETS, []) or [])
-        now = dt_util.utcnow()
-        for target in targets:
-            await self._send(target, now, test=True)
-        return targets
+        return await self.notify_all(dt_util.utcnow(), test=True)
 
     def _message(self, local: str, test: bool, what: str | None) -> str:
         german = (self.hass.config.language or "").startswith("de")
@@ -163,12 +173,17 @@ class Doorbell:
     def _channel(self) -> str:
         return "Türklingel" if (self.hass.config.language or "").startswith("de") else "Doorbell"
 
-    async def _send(self, target: str, when: datetime, test: bool = False, what: str | None = None) -> None:
+    async def _send(
+        self, target: str, when: datetime, test: bool = False, what: str | None = None, still: str | None = None
+    ) -> None:
         title = self.entry.title
         local = dt_util.as_local(when).strftime("%H:%M")
         message = self._message(local, test, what)
         data: dict = {"tag": f"glass_{self.kind}_{self.entry.entry_id}", "group": f"glass_{self.kind}"}
-        if self.opt(CONF_IMAGE, DEFAULT_IMAGE):
+        if still:
+            # festes Foto vom Auslösemoment; ohne entity_id, sonst zeigt das iPhone statt dessen das Live-Bild
+            data["image"] = still
+        elif self.opt(CONF_IMAGE, DEFAULT_IMAGE):
             data["image"] = f"/api/camera_proxy/{self.camera}"
             data["entity_id"] = self.camera
         path = (self.opt(CONF_OPEN_PATH, "") or "").strip()

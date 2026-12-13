@@ -152,8 +152,7 @@ class Detection(Doorbell):
         if self._last_notify and (now - self._last_notify).total_seconds() < int(self.opt("cooldown", self.default_cooldown)):
             return
         self._last_notify = now
-        for target in self.opt(CONF_TARGETS, []) or []:
-            self.hass.async_create_task(self._send(target, now, what=self.last_what))
+        self.hass.async_create_task(self.notify_all(now, what=self.last_what))
 
     def _message(self, local: str, test: bool, what: str | None) -> str:
         german = (self.hass.config.language or "").startswith("de")
