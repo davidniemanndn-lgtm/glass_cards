@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.71";
+  const VERSION = "2026.12.72";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -984,8 +984,8 @@
   const buttonSchema = (it, hass, l, spanMax, vp) => {
     const tap = effTap(it);
     const hold = it.hold_action || "none";
-    const acts = l.acts.map(([value, label]) => ({ value, label }));
     const dom = String(it.entity || "").split(".")[0];
+    const acts = l.acts.map(([value, label]) => ({ value, label }));
     const sec = (name, schema, expanded = true) => ({ type: "expandable", name, flatten: true, expanded, schema });
     const look = [
       { type: "grid", name: "", schema: [

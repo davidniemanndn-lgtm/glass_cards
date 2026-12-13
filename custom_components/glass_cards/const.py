@@ -53,10 +53,12 @@ CONF_TARGETS = "targets"
 CONF_OPEN_PATH = "open_path"
 CONF_URGENT = "urgent"
 CONF_IMAGE = "image"
+CONF_IMAGE_STILL = "image_still"
 CONF_COOLDOWN = "cooldown"
 DEFAULT_NOTIFY = True
 DEFAULT_URGENT = True
 DEFAULT_IMAGE = True
+DEFAULT_IMAGE_STILL = False
 DEFAULT_COOLDOWN = 30
 RING_KEYS = ("visitor", "doorbell", "ring", "doorbell_press", "pressed")
 
