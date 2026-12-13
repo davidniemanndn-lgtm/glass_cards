@@ -33,7 +33,6 @@ from .const import (
     CONF_URGENT,
     DEFAULT_COOLDOWN,
     DEFAULT_IMAGE,
-    DEFAULT_IMAGE_STILL,
     DEFAULT_NOTIFY,
     DEFAULT_URGENT,
     DOMAIN,
@@ -154,10 +153,14 @@ class Doorbell:
         targets = list(self.opt(CONF_TARGETS, []) or [])
         if not targets:
             return targets
+        # Geräte mit „Foto vom Auslösemoment“ bekommen das Foto, alle anderen wie bisher das Live-Bild
+        still_for = set(self.opt(CONF_IMAGE_STILL, []) or []) & set(targets)
         still = None
-        if self.opt(CONF_IMAGE, DEFAULT_IMAGE) and self.opt(CONF_IMAGE_STILL, DEFAULT_IMAGE_STILL):
+        if self.opt(CONF_IMAGE, DEFAULT_IMAGE) and still_for:
             still = await capture(self.hass, self.entry.entry_id, self.camera)
-        await asyncio.gather(*(self._send(t, when, test=test, what=what, still=still) for t in targets))
+        await asyncio.gather(
+            *(self._send(t, when, test=test, what=what, still=still if t in still_for else None) for t in targets)
+        )
         return targets
 
     async def send_test(self) -> list[str]:
