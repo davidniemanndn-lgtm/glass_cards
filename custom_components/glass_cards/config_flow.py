@@ -21,7 +21,6 @@ from .const import (
     CONF_URGENT,
     DEFAULT_COOLDOWN,
     DEFAULT_IMAGE,
-    DEFAULT_IMAGE_STILL,
     DEFAULT_NOTIFY,
     DEFAULT_URGENT,
     KIND_DOORBELL,
@@ -93,7 +92,9 @@ def _doorbell_schema(hass, defaults: dict) -> dict:
         ),
         vol.Optional(CONF_OPEN_PATH, default=defaults.get(CONF_OPEN_PATH, "")): selector.TextSelector(),
         vol.Required(CONF_IMAGE, default=bool(defaults.get(CONF_IMAGE, DEFAULT_IMAGE))): selector.BooleanSelector(),
-        vol.Required(CONF_IMAGE_STILL, default=bool(defaults.get(CONF_IMAGE_STILL, DEFAULT_IMAGE_STILL))): selector.BooleanSelector(),
+        vol.Optional(CONF_IMAGE_STILL, default=list(defaults.get(CONF_IMAGE_STILL) or [])): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=notify_targets(hass), multiple=True, mode=selector.SelectSelectorMode.LIST)
+        ),
         vol.Required(CONF_URGENT, default=bool(defaults.get(CONF_URGENT, DEFAULT_URGENT))): selector.BooleanSelector(),
         vol.Required(CONF_COOLDOWN, default=int(defaults.get(CONF_COOLDOWN, DEFAULT_COOLDOWN))): selector.NumberSelector(
             selector.NumberSelectorConfig(min=0, max=600, step=5, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="s")
@@ -107,7 +108,7 @@ def _doorbell_options(user_input: dict) -> dict:
         CONF_TARGETS: list(user_input.get(CONF_TARGETS, [])),
         CONF_OPEN_PATH: (user_input.get(CONF_OPEN_PATH) or "").strip(),
         CONF_IMAGE: bool(user_input.get(CONF_IMAGE, DEFAULT_IMAGE)),
-        CONF_IMAGE_STILL: bool(user_input.get(CONF_IMAGE_STILL, DEFAULT_IMAGE_STILL)),
+        CONF_IMAGE_STILL: list(user_input.get(CONF_IMAGE_STILL) or []),
         CONF_URGENT: bool(user_input.get(CONF_URGENT, DEFAULT_URGENT)),
         CONF_COOLDOWN: int(user_input.get(CONF_COOLDOWN, DEFAULT_COOLDOWN)),
     }

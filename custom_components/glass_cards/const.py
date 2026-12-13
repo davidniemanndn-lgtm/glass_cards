@@ -58,7 +58,6 @@ CONF_COOLDOWN = "cooldown"
 DEFAULT_NOTIFY = True
 DEFAULT_URGENT = True
 DEFAULT_IMAGE = True
-DEFAULT_IMAGE_STILL = False
 DEFAULT_COOLDOWN = 30
 RING_KEYS = ("visitor", "doorbell", "ring", "doorbell_press", "pressed")
 
