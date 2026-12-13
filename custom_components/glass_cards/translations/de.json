@@ -54,6 +54,7 @@
           "open_path": "Beim Tippen öffnen (optional)",
           "image": "Kamerabild mitschicken",
           "image_still": "Diese Geräte bekommen ein Foto vom Auslösemoment statt Live-Bild",
+          "time_seconds": "Diese Geräte bekommen die Uhrzeit mit Sekunden",
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
           "cooldown": "Mindestabstand zwischen Benachrichtigungen"
         },
@@ -61,7 +62,8 @@
           "targets": "Companion-Apps und andere Benachrichtigungsdienste. Ohne Auswahl wird niemand benachrichtigt.",
           "open_path": "Dashboard-Pfad, z. B. /dashboard-zuhause/0. Leer = die App öffnet sich normal.",
           "cooldown": "Mehrmaliges Klingeln innerhalb dieser Zeit löst nur eine Benachrichtigung aus.",
-          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage."
+          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage.",
+          "time_seconds": "Zum Beispiel 10:10:13 statt 10:10. Alle anderen Geräte bekommen die Uhrzeit wie bisher ohne Sekunden."
         }
       },
       "detection": {
@@ -80,6 +82,7 @@
           "open_path": "Beim Tippen öffnen (optional)",
           "image": "Kamerabild mitschicken",
           "image_still": "Diese Geräte bekommen ein Foto vom Auslösemoment statt Live-Bild",
+          "time_seconds": "Diese Geräte bekommen die Uhrzeit mit Sekunden",
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
           "cooldown": "Mindestabstand zwischen Benachrichtigungen",
           "detect": "Diese Erkennungen melden",
@@ -94,7 +97,8 @@
           "detect": "Binärsensoren der Kamera; an = erkannt.",
           "away_only": "Richtet sich nach der Zahl der Personen in der Zone „Zuhause“.",
           "time_from": "Sind von und bis gesetzt, kommen Benachrichtigungen nur in diesem Zeitraum (auch über Mitternacht, z. B. 22:00 bis 06:00).",
-          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage."
+          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage.",
+          "time_seconds": "Zum Beispiel 10:10:13 statt 10:10. Alle anderen Geräte bekommen die Uhrzeit wie bisher ohne Sekunden."
         }
       },
       "snapshot": {
@@ -133,6 +137,7 @@
           "open_path": "Beim Tippen öffnen (optional)",
           "image": "Kamerabild mitschicken",
           "image_still": "Diese Geräte bekommen ein Foto vom Auslösemoment statt Live-Bild",
+          "time_seconds": "Diese Geräte bekommen die Uhrzeit mit Sekunden",
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
           "cooldown": "Mindestabstand zwischen Benachrichtigungen",
           "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen",
@@ -150,7 +155,8 @@
           "source": "Hier umstellen, z. B. zurück auf den Sensor von Waste Collection Schedule, wenn er wieder Termine liefert. Die Entität dieses Eintrags bleibt gleich, die Karten müssen nicht geändert werden.",
           "cameras": "Nur diese Kameras werden im Hintergrund abgefragt.",
           "interval": "Sekunden zwischen zwei Abrufen (10 bis 3600).",
-          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage."
+          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage.",
+          "time_seconds": "Zum Beispiel 10:10:13 statt 10:10. Alle anderen Geräte bekommen die Uhrzeit wie bisher ohne Sekunden."
         },
         "sections": {
           "notifications": {
@@ -182,6 +188,7 @@
           "open_path": "Beim Tippen öffnen (optional)",
           "image": "Kamerabild mitschicken",
           "image_still": "Diese Geräte bekommen ein Foto vom Auslösemoment statt Live-Bild",
+          "time_seconds": "Diese Geräte bekommen die Uhrzeit mit Sekunden",
           "urgent": "Dringend (am iPhone auch im Fokus-Modus, bei Android hohe Priorität)",
           "cooldown": "Mindestabstand zwischen Benachrichtigungen",
           "keep_last": "Bei Ausfall die letzten bekannten Termine weiter zeigen",
@@ -202,7 +209,8 @@
           "away_only": "Richtet sich nach der Zahl der Personen in der Zone „Zuhause“.",
           "time_from": "Sind von und bis gesetzt, kommen Benachrichtigungen nur in diesem Zeitraum (auch über Mitternacht, z. B. 22:00 bis 06:00).",
           "source": "Hier umstellen, z. B. zurück auf den Sensor von Waste Collection Schedule, wenn er wieder Termine liefert. Die Entität dieses Eintrags bleibt gleich, die Karten müssen nicht geändert werden.",
-          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage."
+          "image_still": "Für die hier gewählten Geräte macht HA beim Auslösen sofort ein Foto und schickt es mit; lange drücken zeigt dann dieses Foto statt des langsam ladenden Live-Bilds. Alle anderen Geräte bekommen wie bisher das Live-Bild. Klappt das Foto nicht, kommt auch hier das Live-Bild. Gespeichert werden die letzten 20 Fotos, höchstens 7 Tage.",
+          "time_seconds": "Zum Beispiel 10:10:13 statt 10:10. Alle anderen Geräte bekommen die Uhrzeit wie bisher ohne Sekunden."
         },
         "sections": {
           "notifications": {

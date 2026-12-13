@@ -26,6 +26,7 @@ from .const import (
     CONF_COOLDOWN,
     CONF_IMAGE,
     CONF_IMAGE_STILL,
+    CONF_SECONDS,
     CONF_NOTIFY,
     CONF_OPEN_PATH,
     CONF_RING,
@@ -180,7 +181,9 @@ class Doorbell:
         self, target: str, when: datetime, test: bool = False, what: str | None = None, still: str | None = None
     ) -> None:
         title = self.entry.title
-        local = dt_util.as_local(when).strftime("%H:%M")
+        # Uhrzeit mit Sekunden nur für die Geräte, die das gewählt haben
+        fmt = "%H:%M:%S" if target in (self.opt(CONF_SECONDS, []) or []) else "%H:%M"
+        local = dt_util.as_local(when).strftime(fmt)
         message = self._message(local, test, what)
         data: dict = {"tag": f"glass_{self.kind}_{self.entry.entry_id}", "group": f"glass_{self.kind}"}
         if still:
