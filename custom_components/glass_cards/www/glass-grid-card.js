@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.73";
+  const VERSION = "2026.12.74";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -1974,6 +1974,137 @@
     },
   };
 
+  // Karten-Editor: Klingel-/Erkennungs-Meldungen der Kamera als Übersicht; Ändern über denselben
+  // Einstellungsdialog wie unter Integrationen (die Einstellungen bleiben im Eintrag, gelten überall).
+  const NT = {
+    de: { title: "Benachrichtigungen", hint: "Gilt für diese Kamera auf allen Dashboards (Einstellungen der Integration Glass Cards).", none: "Für diese Kamera ist noch keine Klingel- oder Erkennungs-Meldung eingerichtet.", setup: "In Glass Cards einrichten", open: "Einstellungen öffnen", save: "Speichern", cancel: "Abbrechen", test: "Test-Meldung senden", sent: "Test-Meldung gesendet an: ", saved: "Gespeichert.", doorbell: "Klingel", detection: "Erkennung", off: "Benachrichtigung aus", photo: "Foto", live: "Live-Bild", noimg: "ohne Bild", sec: "mit Sekunden", nobody: "kein Gerät gewählt", admin: "Nur Admins können die Benachrichtigungen sehen und ändern.", err: "Fehler: ", loading: "Lädt …", disabled: "Eintrag deaktiviert" },
+    en: { title: "Notifications", hint: "Applies to this camera on all dashboards (settings of the Glass Cards integration).", none: "No doorbell or detection notification is set up for this camera yet.", setup: "Set up in Glass Cards", open: "Open settings", save: "Save", cancel: "Cancel", test: "Send test notification", sent: "Test notification sent to: ", saved: "Saved.", doorbell: "Doorbell", detection: "Detection", off: "notifications off", photo: "snapshot", live: "live image", noimg: "no image", sec: "with seconds", nobody: "no device chosen", admin: "Only admins can see and change the notifications.", err: "Error: ", loading: "Loading …", disabled: "entry disabled" },
+  };
+  const notifyName = (hass, svc) => {
+    const slug = String(svc).replace(/^mobile_app_/, "");
+    const dev = Object.values(hass.devices || {}).find((d) => (d.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") === slug);
+    return dev ? dev.name_by_user || dev.name : slug.replace(/_/g, " ");
+  };
+  const camNotifyPanel = (hass, camera) => {
+    const t = NT[isDe(hass) ? "de" : "en"];
+    const sec = section(t.title, false);
+    const sb = sec.querySelector(".sb");
+    const msg = (text, cls = "hint") => { const d = document.createElement("div"); d.className = cls; d.textContent = text; return d; };
+    const btn = (text, fn, primary) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.style.cssText = `margin:6px 8px 0 0;padding:6px 12px;border-radius:8px;border:1px solid var(--divider-color);cursor:pointer;font:inherit;background:${primary ? "var(--primary-color)" : "transparent"};color:${primary ? "var(--text-primary-color,#fff)" : "var(--primary-text-color)"}`; b.addEventListener("click", fn); return b; };
+    if (!hass?.user?.is_admin) { sb.appendChild(msg(t.admin)); return sec; }
+    const flowUrl = (id) => `config/config_entries/options/flow${id ? `/${id}` : ""}`;
+    const summary = (e) => {
+      const o = e.options || {};
+      const kind = e.kind === "doorbell" ? t.doorbell : t.detection;
+      if (e.disabled) return `${kind}: ${t.disabled}`;
+      if (o.notify_on === false) return `${kind}: ${t.off}`;
+      const targets = o.targets || [];
+      if (!targets.length) return `${kind}: ${t.nobody}`;
+      const parts = targets.map((s) => {
+        const img = o.image === false ? t.noimg : (o.image_still || []).includes(s) ? t.photo : t.live;
+        return [notifyName(hass, s), img, ...((o.time_seconds || []).includes(s) ? [t.sec] : [])].join(" · ");
+      });
+      const what = e.kind === "detection" && (o.detect || []).length ? ` (${o.detect.map((id) => hass.states[id]?.attributes?.friendly_name || id).join(", ")})` : "";
+      return `${kind}${what}: ${parts.join("; ")}`;
+    };
+    const labels = (ldz) => (s) => {
+      const base = "component.glass_cards.options.step.settings";
+      return ldz(`${base}.data.${s.name}`) || ldz(`${base}.sections.${s.name}.name`) || ldz(`${base}.sections.notifications.data.${s.name}`) || s.name;
+    };
+    const helpers = (ldz) => (s) => {
+      const base = "component.glass_cards.options.step.settings";
+      return ldz(`${base}.data_description.${s.name}`) || ldz(`${base}.sections.notifications.data_description.${s.name}`) || undefined;
+    };
+    const defaults = (schema) => {
+      const d = {};
+      for (const s of schema || []) {
+        if (s.type === "expandable") { d[s.name] = defaults(s.schema); continue; }
+        const v = s.description?.suggested_value ?? s.default;
+        if (v !== undefined) d[s.name] = v;
+      }
+      return d;
+    };
+    const edit = async (e, row) => {
+      row.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      const box = document.createElement("div");
+      box.style.cssText = "margin-top:8px;padding:10px;border:1px solid var(--divider-color);border-radius:10px";
+      box.appendChild(msg(t.loading));
+      row.appendChild(box);
+      let flowId = null;
+      try {
+        const ldz = await hass.loadBackendTranslation("options", "glass_cards");
+        const init = await hass.callApi("POST", flowUrl(), { handler: e.entry_id });
+        flowId = init.flow_id;
+        const step = await hass.callApi("POST", flowUrl(flowId), { next_step_id: "settings" });
+        if (step.type !== "form") throw new Error(step.reason || step.type);
+        box.textContent = "";
+        const f = document.createElement("ha-form");
+        f.hass = hass;
+        f.schema = step.data_schema;
+        f.data = defaults(step.data_schema);
+        f.computeLabel = labels(ldz);
+        f.computeHelper = helpers(ldz);
+        f.addEventListener("value-changed", (ev) => { ev.stopPropagation(); f.data = ev.detail.value; });
+        const close = async (cancel) => {
+          if (cancel && flowId) { try { await hass.callApi("DELETE", flowUrl(flowId)); } catch (_) { /* schon beendet */ } }
+          box.remove();
+          row.querySelectorAll("button").forEach((b) => (b.disabled = false));
+        };
+        const save = btn(t.save, async () => {
+          save.disabled = true;
+          try {
+            const r = await hass.callApi("POST", flowUrl(flowId), f.data);
+            if (r.type === "form") { f.schema = r.data_schema; f.error = r.errors; save.disabled = false; return; }
+            flowId = null;
+            await close(false);
+            await load(t.saved);
+          } catch (err) { save.disabled = false; box.appendChild(msg(t.err + (err?.body?.message || err?.message || err), "hint")); }
+        }, true);
+        box.append(f, save, btn(t.cancel, () => close(true)));
+      } catch (err) {
+        if (flowId) { try { await hass.callApi("DELETE", flowUrl(flowId)); } catch (_) { /* egal */ } }
+        box.textContent = t.err + (err?.body?.message || err?.message || err);
+        row.querySelectorAll("button").forEach((b) => (b.disabled = false));
+      }
+    };
+    const test = async (e, row) => {
+      try {
+        const init = await hass.callApi("POST", flowUrl(), { handler: e.entry_id });
+        const r = await hass.callApi("POST", flowUrl(init.flow_id), { next_step_id: "test" });
+        row.appendChild(msg(r.reason === "test_sent" ? t.sent + (r.description_placeholders?.targets || "").split(", ").map((s) => notifyName(hass, s)).join(", ") : t.err + (r.reason || r.type)));
+      } catch (err) { row.appendChild(msg(t.err + (err?.body?.message || err?.message || err))); }
+    };
+    const load = async (note) => {
+      sb.textContent = "";
+      sb.appendChild(msg(t.hint));
+      let list = [];
+      try { list = await hass.callWS({ type: "glass_cards/camera_notify", camera }); }
+      catch (err) { sb.appendChild(msg(t.err + (err?.message || err?.code || err))); return; }
+      if (!list.length) {
+        sb.appendChild(msg(t.none));
+        const a = document.createElement("a");
+        a.href = "/config/integrations/integration/glass_cards";
+        a.textContent = t.setup;
+        a.style.cssText = "display:inline-block;margin-top:6px;color:var(--primary-color)";
+        sb.appendChild(a);
+        return;
+      }
+      for (const e of list) {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:8px 0;border-top:1px solid var(--divider-color)";
+        const head = document.createElement("div");
+        head.style.cssText = "font-weight:500";
+        head.textContent = e.title;
+        row.append(head, msg(summary(e)), btn(t.open, () => edit(e, row), true));
+        if (!e.disabled && e.options?.notify_on !== false && (e.options?.targets || []).length) row.appendChild(btn(t.test, () => test(e, row)));
+        sb.appendChild(row);
+      }
+      if (note) sb.appendChild(msg(note));
+    };
+    sec.addEventListener("toggle", () => { if (sec.open && !sec._loaded) { sec._loaded = true; load(); } });
+    return sec;
+  };
+
   class GlassGridCardEditor extends HTMLElement {
     setConfig(config) {
       const items = Array.isArray(config.items) ? config.items : [];
@@ -2235,6 +2366,10 @@
           });
           box.querySelector(".body").append(hint, ye);
           }
+        }
+        if (it.type === "card" && isCam(it.card) && String(it.card?.entity || "").startsWith("camera.")) {
+          // Benachrichtigungen der Kamera (Klingel/Erkennung): Übersicht und Einstellungen direkt hier
+          box.querySelector(".body").appendChild(camNotifyPanel(this._hass, it.card.entity));
         }
         if (it.type === "group") {
           // Bereich: eigener Editor einer Kachelkarte (Button-Typ, Buttons usw.)

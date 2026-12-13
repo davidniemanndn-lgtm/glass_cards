@@ -296,6 +296,8 @@ If the waste source delivers no dates (outage, provider error), *Keep the last k
 
 Option *These devices get a snapshot from the moment of the trigger instead of the live image* (empty by default, also for camera detection): for the devices chosen here Home Assistant takes a still image the moment the doorbell rings or a detection fires and attaches it, so a long-press on the notification shows who triggered it right away instead of the slower live image. All other devices keep getting the live image. If the camera does not deliver within 5 seconds, the notification is sent with the live image as before. The last 20 images per entry are kept for at most 7 days (only signed-in users with access to the camera can open them); they are removed with the entry. Option *These devices get the time with seconds* (empty by default): the chosen devices see e.g. 10:10:13 instead of 10:10 in the notification.
 
+In the Glass Grid editor, an embedded camera has a section *Notifications* (admins only): it lists the doorbell and detection notifications of that camera (who gets them, snapshot or live image, seconds), opens the same settings dialog as under *Integrations* and can send a test notification. The settings stay in the integration entry and apply to the camera on every dashboard.
+
 ```yaml
 - type: card
   card_size: button
