@@ -53,7 +53,7 @@
           "targets": "Devices to notify",
           "open_path": "Open on tap (optional)",
           "image": "Include camera image",
-          "image_still": "Snapshot from the moment of the trigger instead of the live image",
+          "image_still": "These devices get a snapshot from the moment of the trigger instead of the live image",
           "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
           "cooldown": "Minimum gap between notifications"
         },
@@ -61,7 +61,7 @@
           "targets": "Companion apps and other notify services. Without a selection nobody is notified.",
           "open_path": "Dashboard path, e.g. /dashboard-zuhause/0. Empty = the app opens normally.",
           "cooldown": "Rings within this time trigger only one notification.",
-          "image_still": "HA takes a picture right when it triggers and attaches it. Long-press on the phone then shows this picture instead of the slow live image. If the picture fails, the notification is sent with the live image as before. The last 20 pictures are kept, for at most 7 days."
+          "image_still": "For the devices chosen here HA takes a picture right when it triggers and attaches it; a long-press then shows this picture instead of the slow live image. All other devices get the live image as before, and so do these if the picture fails. The last 20 pictures are kept, for at most 7 days."
         }
       },
       "detection": {
@@ -79,7 +79,7 @@
           "targets": "Devices to notify",
           "open_path": "Open on tap (optional)",
           "image": "Include camera image",
-          "image_still": "Snapshot from the moment of the trigger instead of the live image",
+          "image_still": "These devices get a snapshot from the moment of the trigger instead of the live image",
           "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
           "cooldown": "Minimum gap between notifications",
           "detect": "Report these detections",
@@ -94,7 +94,7 @@
           "detect": "Binary sensors of the camera; on = detected.",
           "away_only": "Uses the number of persons in the home zone.",
           "time_from": "With from and until set, notifications come only in this time window (also over midnight, e.g. 22:00 to 06:00).",
-          "image_still": "HA takes a picture right when it triggers and attaches it. Long-press on the phone then shows this picture instead of the slow live image. If the picture fails, the notification is sent with the live image as before. The last 20 pictures are kept, for at most 7 days."
+          "image_still": "For the devices chosen here HA takes a picture right when it triggers and attaches it; a long-press then shows this picture instead of the slow live image. All other devices get the live image as before, and so do these if the picture fails. The last 20 pictures are kept, for at most 7 days."
         }
       },
       "snapshot": {
@@ -132,7 +132,7 @@
           "targets": "Devices to notify",
           "open_path": "Open on tap (optional)",
           "image": "Include camera image",
-          "image_still": "Snapshot from the moment of the trigger instead of the live image",
+          "image_still": "These devices get a snapshot from the moment of the trigger instead of the live image",
           "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
           "cooldown": "Minimum gap between notifications",
           "keep_last": "Keep the last known dates if the source fails",
@@ -150,7 +150,7 @@
           "source": "Switch here, e.g. back to the Waste Collection Schedule sensor when it delivers dates again. The entity of this entry stays the same, so cards need no change.",
           "cameras": "Only these cameras are fetched in the background.",
           "interval": "Seconds between two fetches (10 to 3600).",
-          "image_still": "HA takes a picture right when it triggers and attaches it. Long-press on the phone then shows this picture instead of the slow live image. If the picture fails, the notification is sent with the live image as before. The last 20 pictures are kept, for at most 7 days."
+          "image_still": "For the devices chosen here HA takes a picture right when it triggers and attaches it; a long-press then shows this picture instead of the slow live image. All other devices get the live image as before, and so do these if the picture fails. The last 20 pictures are kept, for at most 7 days."
         },
         "sections": {
           "notifications": {
@@ -181,7 +181,7 @@
           "targets": "Devices to notify",
           "open_path": "Open on tap (optional)",
           "image": "Include camera image",
-          "image_still": "Snapshot from the moment of the trigger instead of the live image",
+          "image_still": "These devices get a snapshot from the moment of the trigger instead of the live image",
           "urgent": "Urgent (shows on iPhone even in focus mode, high priority on Android)",
           "cooldown": "Minimum gap between notifications",
           "keep_last": "Keep the last known dates if the source fails",
@@ -202,7 +202,7 @@
           "away_only": "Uses the number of persons in the home zone.",
           "time_from": "With from and until set, notifications come only in this time window (also over midnight, e.g. 22:00 to 06:00).",
           "source": "Switch here, e.g. back to the Waste Collection Schedule sensor when it delivers dates again. The entity of this entry stays the same, so cards need no change.",
-          "image_still": "HA takes a picture right when it triggers and attaches it. Long-press on the phone then shows this picture instead of the slow live image. If the picture fails, the notification is sent with the live image as before. The last 20 pictures are kept, for at most 7 days."
+          "image_still": "For the devices chosen here HA takes a picture right when it triggers and attaches it; a long-press then shows this picture instead of the slow live image. All other devices get the live image as before, and so do these if the picture fails. The last 20 pictures are kept, for at most 7 days."
         },
         "sections": {
           "notifications": {
