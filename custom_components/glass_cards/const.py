@@ -54,6 +54,7 @@ CONF_OPEN_PATH = "open_path"
 CONF_URGENT = "urgent"
 CONF_IMAGE = "image"
 CONF_IMAGE_STILL = "image_still"
+CONF_SECONDS = "time_seconds"
 CONF_COOLDOWN = "cooldown"
 DEFAULT_NOTIFY = True
 DEFAULT_URGENT = True
