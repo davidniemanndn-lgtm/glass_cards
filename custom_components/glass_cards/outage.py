@@ -1,4 +1,4 @@
-"""Ausfall-Meldung (gemeinsamer Standard aller Integrationen von David).
+"""Ausfall-Meldung (gemeinsamer Standard aller Integrationen dieses Autors).
 
 Pro Eintrag (Standort-Wetter bzw. Abfuhrdaten) wird festgehalten, wann zuletzt gültige Daten kamen.
 Kommen länger als `outage_minutes` keine neuen Daten, erscheint unter Einstellungen → Reparaturen

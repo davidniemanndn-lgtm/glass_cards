@@ -28,6 +28,13 @@ from .const import CONF_CAMERAS, CONF_INTERVAL, DEFAULT_INTERVAL, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 TIMEOUT = 15
 _SAFE = re.compile(r"^camera\.[a-z0-9_]+$")
+# Nur reine Bildformate ausliefern (kein SVG oder HTML, darin könnte Code stecken)
+_TYPES = {"image/jpeg": "image/jpeg", "image/jpg": "image/jpeg", "image/png": "image/png", "image/webp": "image/webp"}
+
+
+def _safe_type(ctype: str | None) -> str | None:
+    """Erlaubter Inhaltstyp oder None; ohne Angabe gilt JPEG."""
+    return _TYPES.get((ctype or "image/jpeg").split(";")[0].strip().lower())
 
 
 def _store(hass: HomeAssistant) -> dict:
@@ -139,10 +146,18 @@ class SnapshotView(HomeAssistantView):
         if item is None:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         data, ctype, when = item
+        ctype = _safe_type(ctype)
+        if ctype is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
         return web.Response(
             body=data,
-            content_type=ctype or "image/jpeg",
-            headers={"Cache-Control": "no-store", "X-Glass-Time": when.isoformat(), "Access-Control-Expose-Headers": "X-Glass-Time"},
+            content_type=ctype,
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "X-Glass-Time": when.isoformat(),
+                "Access-Control-Expose-Headers": "X-Glass-Time",
+            },
         )
 
 

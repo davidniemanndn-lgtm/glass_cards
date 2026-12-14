@@ -361,6 +361,8 @@ Glass Grid buttons, Glass Button and the waste part of Glass Window use the same
 
 The waste part of Glass Window uses the prefix `waste_` (`waste_visible_users`, `waste_visible_mode`). *View only* (`restricted_mode: view`, the only level Glass Cards offers) keeps everything visible but blocks taps, toggles and detail dialogs. Admins always see everything in the editor preview (hidden parts are dimmed). Older keys (`users`, `waste_users`, `view_only_users`) are still read and converted when the card is saved in the editor.
 
+> **This is a display setting, not access protection.** The cards only hide or lock things in the dashboard. A signed-in Home Assistant user can still see and operate the same entities elsewhere (other dashboards, the entity list, voice assistants, the API). Do not rely on these options to secure locks, alarm systems or cameras.
+
 ---
 
 ## Languages
