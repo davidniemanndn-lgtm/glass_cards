@@ -861,7 +861,9 @@
   /** Vorgemerkte zentrale Änderung aus dem Editor (central_set); gilt, solange sie neuer ist als der zentrale Wert. */
   const pendingOf = (c, d) => {
     const p = c.central_set;
-    return p && p.ts && p.ts > Number(d?.attributes?.updated || 0) ? p : null;
+    if (!p || !p.ts || p.ts <= Number(d?.attributes?.updated || 0)) return null;
+    // Stempel von einem Gerät mit vorgehender Uhr: schon übernommen, also nicht mehr vorgemerkt
+    return (d?.attributes?.updated_ahead || []).includes(p.ts) ? null : p;
   };
   /** Gültige Nachtfarbe einer Karte: zentral (wenn eingeschaltet und vorhanden) oder die eigene. */
   const nightOf = (c, hass) => {
@@ -889,7 +891,7 @@
   const applyCentral = (card, c, hass) => {
     if (!c?.night_central || !c.central_set?.ts || !hass || isPreviewEl(card)) return;
     const d = centralDesign(hass);
-    if (!d || c.central_set.ts <= Number(d.attributes.updated || 0) || card._appliedTs === c.central_set.ts) return;
+    if (!d || !pendingOf(c, d) || card._appliedTs === c.central_set.ts) return;
     card._appliedTs = c.central_set.ts;
     const { ts, ...vals } = c.central_set;
     hass.callService("glass_cards", "set_night", { ...vals, updated: ts }).catch(() => {});

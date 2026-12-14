@@ -146,6 +146,7 @@ class DesignSensor(SensorEntity):
             "day_mode": bool(self._entry.options.get(CONF_DAY_MODE, DEFAULT_DAY_MODE)),
             "day_color": self._entry.options.get(CONF_DAY_COLOR, DEFAULT_DAY_COLOR),
             "updated": int(self._entry.options.get("updated", 0)),
+            "updated_ahead": list(self._entry.options.get("updated_ahead", [])),
             "glass_cards_design": True,
         }
 

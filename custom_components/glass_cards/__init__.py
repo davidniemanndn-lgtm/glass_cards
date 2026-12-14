@@ -56,23 +56,39 @@ _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _MAX_AHEAD = 60_000
 
 
+def _remember_ahead(options: dict, stamp: int) -> None:
+    """Übernommenen Zukunftsstempel merken (die letzten 20); die Karten sehen ihn am Sensor „Design“."""
+    options["updated_ahead"] = [*options.get("updated_ahead", []), stamp][-20:]
+
+
+def _repair_stamp(options: dict, now: int) -> bool:
+    """Beim Start: gespeicherten Stempel aus der Zukunft auf jetzt setzen, sonst wären alle Änderungen gesperrt."""
+    saved = int(options.get("updated", 0))
+    if saved <= now + _MAX_AHEAD:
+        return False
+    _remember_ahead(options, saved)
+    options["updated"] = now
+    return True
+
+
 def _apply_stamp(options: dict, updated: int | None, now: int) -> bool:
     """Zeitstempel (ms) einer Design-Änderung prüfen und merken; False = veraltet, Änderung verwerfen.
 
-    Ältere Änderungen (z. B. aus einer veralteten Karte) überschreiben keine neueren. Stempel aus der
-    Zukunft werden gekappt, sonst wären alle späteren Änderungen gesperrt.
+    Ältere Änderungen (z. B. aus einer veralteten Karte) überschreiben keine neueren.
     """
     limit = now + _MAX_AHEAD
     stamp = int(updated or now)
-    if stamp > limit:
-        # Uhr eines Geräts geht vor: die Karte schickt denselben Stempel bei jedem Laden, nur einmal annehmen
-        if stamp == options.get("updated_ahead"):
-            return False
-        options["updated_ahead"] = stamp
-        stamp = limit
-    elif stamp == options.get("updated_ahead"):
+    saved = int(options.get("updated", 0))
+    if saved > limit:
+        saved = 0
+    # schon übernommen: eine Karte schickt ihren Stempel bei jedem Laden erneut
+    if stamp in options.get("updated_ahead", []):
         return False
-    if stamp < min(int(options.get("updated", 0)), limit):
+    if stamp > limit:
+        # Uhr eines Geräts geht vor: einmal annehmen und wie „jetzt“ werten
+        _remember_ahead(options, stamp)
+        stamp = max(now, saved)
+    if stamp < saved:
         return False
     options["updated"] = stamp
     return True
@@ -150,7 +166,11 @@ def _platforms(entry: ConfigEntry) -> list[str]:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    if entry.data.get(CONF_KIND) != KIND_CARDS:
+    if entry.data.get(CONF_KIND) == KIND_CARDS:
+        options = dict(entry.options)
+        if _repair_stamp(options, int(time.time() * 1000)):
+            hass.config_entries.async_update_entry(entry, options=options)
+    else:
         entry.async_on_unload(entry.add_update_listener(_async_options_updated))
         outage = Outage(hass, entry)
         hass.data.setdefault(DOMAIN, {})[entry.entry_id] = outage
