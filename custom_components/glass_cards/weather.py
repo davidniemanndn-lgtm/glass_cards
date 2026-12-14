@@ -86,6 +86,7 @@ class LocationWeather(WeatherEntity):
         self._entry = entry
         self._source: str = entry.data[CONF_SOURCE]
         self._data: dict = {}
+        self._tz = None  # Zone der Wetterdaten, async aufgelöst
         self._pos: tuple[float, float] | None = None
         self._attr_available = True
         self._place: str | None = None
@@ -152,6 +153,8 @@ class LocationWeather(WeatherEntity):
             async with session.get(API, params=params, timeout=aiohttp.ClientTimeout(total=20)) as resp:
                 resp.raise_for_status()
                 self._data = await resp.json()
+            name = self._data.get("timezone")
+            self._tz = (await dt_util.async_get_time_zone(name) if name else None) or dt_util.get_default_time_zone()
             self._pos = pos
             self._attr_available = True
             if outage := self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id):
@@ -168,7 +171,7 @@ class LocationWeather(WeatherEntity):
 
     def _iso(self, local: str) -> str:
         """Ortszeit von Open-Meteo (ohne Zone) in UTC-ISO umrechnen."""
-        tz = dt_util.get_time_zone(self._data.get("timezone") or "") or dt_util.get_default_time_zone()
+        tz = self._tz or dt_util.get_default_time_zone()
         parsed = dt_util.parse_datetime(local)
         return dt_util.as_utc(parsed.replace(tzinfo=tz)).isoformat() if parsed else local
 
