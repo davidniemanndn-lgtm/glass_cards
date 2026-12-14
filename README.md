@@ -349,7 +349,7 @@ Every editor has a **Colors** block: an optional **day color** (otherwise the HA
 
 ## User permissions
 
-Glass Grid buttons, Glass Button and the waste part of Glass Window use the same permission model. In the card editor every area has the sections **Who can see it** and **Who can operate it**, with a checklist of Home Assistant users (system and service accounts are left out) and a summary such as *Visible to 2 of 5 users*. No selection = all users.
+Glass Grid buttons, Glass Button and the waste part of Glass Window use the same permission model. In the card editor every area has the sections **Who can see it** and **Who can operate it**, with a checklist of Home Assistant users (Home Assistant's internal system accounts are left out) and a summary such as *Visible to 2 of 5 users*. No selection = all users.
 
 | Area | Option | Key |
 | --- | --- | --- |
