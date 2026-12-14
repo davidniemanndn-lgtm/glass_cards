@@ -217,7 +217,7 @@ Card option *Color indicators (binary sensors) yellow when on* (`binary_on_color
 
 Card option *Value display* (`value_pill`, only for the button type "Tile – icon on top, value top right", also on Glass Button and inherited by sections): `text` (default) shows only the value, without a pill; `corner` shows the value in a smaller pill tucked into the corner and moves the icon and name down a little so the ring is not covered; `pill` keeps the previous pill over the icon.
 
-Button settings in the editor (Glass Grid items and Glass Button) are split into numbered sections that start collapsed: Function, Appearance (now including the state colors), Value, Ring, History, Warnings (when available) and Permissions (who sees it / who may operate it, with a short summary in the header).
+Button settings in the editor (Glass Grid items and Glass Button) are split into numbered sections that start collapsed: Function, Appearance (now including the state colors), Value, Ring, History, Permissions (who sees it / who may operate it, with a short summary in the header) and, at the bottom, Warnings (when available).
 
 The first matching row wins; `*` at the end matches every state starting like that. Without own rows an `alarm_control_panel` uses exactly the rules above (plus `arming` in yellow).
 
