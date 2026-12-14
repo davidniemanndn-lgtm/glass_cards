@@ -1289,9 +1289,24 @@
         root.appendChild(f);
         chunk = [];
       };
+      let extrasDone = false;
+      const addExtras = () => {
+        if (extrasDone) return;
+        extrasDone = true;
+        for (const x of extra) {
+          n += 1;
+          const num = n;
+          const pn = panel(x.name, "", x.name);
+          x.retitle = () => pn.setTitle(`${num}. ${typeof x.title === "function" ? x.title() : x.title}`);
+          x.retitle();
+          pn.body.appendChild(x.el);
+          root.appendChild(pn.el);
+        }
+      };
       for (const it of sch) {
         if (it.type !== "expandable") { chunk.push(it); continue; }
         flush();
+        if (LAST.includes(it.name)) addExtras();
         n += 1;
         const pn = panel(it.name, `${n}. ${strip(label(it.name))}`, it.name);
         const f = mk(it.schema, cur, (v) => { cur = v; forms.forEach((o) => { if (o !== f) o.data = v; }); onChange(v); });
@@ -1301,22 +1316,17 @@
         root.appendChild(pn.el);
       }
       flush();
-      for (const x of extra) {
-        n += 1;
-        const num = n;
-        const pn = panel(x.name, "", x.name);
-        x.retitle = () => pn.setTitle(`${num}. ${typeof x.title === "function" ? x.title() : x.title}`);
-        x.retitle();
-        pn.body.appendChild(x.el);
-        root.appendChild(pn.el);
-      }
+      addExtras();
     };
+    // Warnungen stehen ganz unten, nach den Berechtigungen
+    const LAST = ["sec_btn_warn"];
+    const order = (a) => [...a.filter((x) => !(x.type === "expandable" && LAST.includes(x.name))), ...a.filter((x) => x.type === "expandable" && LAST.includes(x.name))];
     const shape = (a) => JSON.stringify(a.map((x) => (x.type === "expandable" ? x.name : "-")));
     Object.defineProperty(root, "schema", {
       get: () => sch,
       set: (v) => {
         const old = sch;
-        sch = v || [];
+        sch = order(v || []);
         if (forms.length && shape(old) === shape(sch)) {
           let k = 0, chunk = [];
           const next = [];
