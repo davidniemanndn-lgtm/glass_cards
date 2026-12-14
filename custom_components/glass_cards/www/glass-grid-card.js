@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.78";
+  const VERSION = "2026.12.79";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -502,8 +502,10 @@
       if (cb) cb.classList.toggle("ring", opts.ring !== false && Date.now() - lastRing(h, entity) < (opts.minutes || 5) * 60000);
     };
     const iv = setInterval(tick, 1000);
+    const ret = deepActive();
     const onKey = (e) => { if (e.key === "Escape") close(); };
     const close = () => {
+      setTimeout(() => ret?.focus?.({ preventScroll: true }), 0);
       clearInterval(iv);
       ov.querySelectorAll(".cnt").forEach((c) => c.remove());
       document.removeEventListener("keydown", onKey);
@@ -513,9 +515,20 @@
     ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
     ov.querySelector(".x").addEventListener("click", close);
     document.addEventListener("keydown", onKey);
+    a11yDialog(ov, ov.querySelector(".tt")?.textContent || "");
     root.appendChild(ov);
+    ov.querySelector(".x")?.focus({ preventScroll: true });
     tick();
   };
+  /** Pop-up als Dialog für die Sprachausgabe kennzeichnen; Knöpfe ohne sichtbaren Text bekommen ihren Titel als Namen */
+  const a11yDialog = (ov, label) => {
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    if (label) ov.setAttribute("aria-label", label);
+    ov.querySelectorAll("button[title]").forEach((b) => { if (!b.getAttribute("aria-label")) b.setAttribute("aria-label", b.title); });
+  };
+  /** aktuell fokussiertes Element, auch in Shadow-DOMs (für die Rückkehr des Fokus nach dem Schließen) */
+  const deepActive = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a; };
   const fromShow = (v) => {
     const { show_name, show_value, show_frost, show_mold, ...rest } = v;
     if (show_value !== undefined) rest.hide_value = !show_value;
@@ -578,8 +591,40 @@
       { name: "show_mold", selector: { boolean: {} } },
       { name: "mold_above", selector: { number: { mode: "box", step: "any" } } },
     ] });
+    // weitere Warnungen (alle aus, solange keine Grenze gesetzt ist)
+    const st = hass?.states?.[it?.value_entity || it?.entity];
+    if (isCo2(st)) out.push({ name: "co2_above", selector: { number: { mode: "box", step: 1, unit_of_measurement: "ppm" } } });
+    if (kind === "power" && isPowerW(st)) out.push({ name: "power_above", selector: { number: { mode: "box", step: "any", unit_of_measurement: st.attributes.unit_of_measurement || "W" } } });
+    if (["binary_sensor", "cover"].includes(String(it?.entity || "").split(".")[0])) out.push({ name: "open_minutes", selector: { number: { mode: "box", min: 1, step: 1, unit_of_measurement: "min" } } });
+    if (it?.entity || it?.value_entity) {
+      out.push({ type: "grid", name: "", schema: [
+        { name: "battery_below", selector: { number: { mode: "box", min: 1, max: 100, step: 1, unit_of_measurement: "%" } } },
+        { name: "battery_entity", selector: { entity: { domain: "sensor", device_class: "battery" } } },
+      ] });
+      out.push({ name: "warn_unavailable", selector: { boolean: {} } });
+    }
     if (out.length) out.push({ name: "warn_blink", selector: { boolean: {} } });
     return out;
+  };
+  const isCo2 = (st) => !!st && (st.attributes.device_class === "carbon_dioxide" || /^ppm$/i.test(st.attributes.unit_of_measurement || ""));
+  const isPowerW = (st) => !!st && (st.attributes.device_class === "power" || /^(k|M)?W$/.test(st.attributes.unit_of_measurement || ""));
+  /** Akku-Sensor zum Gerät der Entität (eigener Eintrag oder automatisch über das Gerät) */
+  const batteryOf = (hass, it) => {
+    if (it.battery_entity) return it.battery_entity;
+    const reg = hass?.entities || {};
+    const dev = reg[it.entity]?.device_id || reg[it.value_entity]?.device_id;
+    if (!dev) return null;
+    return Object.keys(reg).find((e) => reg[e].device_id === dev && hass.states[e]?.attributes?.device_class === "battery" && Number.isFinite(Number(hass.states[e].state))) || null;
+  };
+  // Warnarten: Farbe, Symbol in der Mitte, Text für die Sprachausgabe
+  const WARN = {
+    frost: { c: "#7dd3fc", i: "mdi:snowflake", de: "Frost", en: "Frost" },
+    mold: { c: "#c084fc", i: "mdi:bacteria-outline", de: "Schimmelgefahr", en: "Mold risk" },
+    unavail: { c: "#94a3b8", i: "mdi:lan-disconnect", de: "nicht erreichbar", en: "unavailable" },
+    co2: { c: "#f59e0b", i: "mdi:molecule-co2", de: "CO₂ zu hoch, lüften", en: "CO₂ too high, ventilate" },
+    power: { c: "#ef4444", i: "mdi:flash-alert", de: "Verbrauch hoch", en: "High consumption" },
+    open: { c: "#fb923c", i: "mdi:door-open", de: "zu lange offen", en: "open too long" },
+    battery: { c: "#f87171", i: "mdi:battery-alert-variant-outline", de: "Akku schwach", en: "Battery low" },
   };
   // Farbskalen (Anteil 0…1 → Farbe), gleiche Stufen wie die Ringe
   const SCALES = {
@@ -1522,7 +1567,7 @@
       align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * var(--sic, 1)) !important;
       background: none !important; border: 0 !important; box-shadow: none !important; filter: none !important;
       color: var(--bi, var(--pz-icon, var(--pz-text))); animation: gg-spin 1.4s linear infinite; pointer-events: none; }
-    .halo .btn .iw > .sicon, .btn.gauge .iw > .sicon, .btn:is(.warn-frost, .warn-mold) .iw > .sicon { --sic: 0.56; }
+    .halo .btn .iw > .sicon, .btn.gauge .iw > .sicon, .btn.wn .iw > .sicon { --sic: 0.56; }
     ha-card.card.warnon .btn .iw:has(.wicon) > .sicon { opacity: 0; }
     @keyframes gg-spin { to { transform: rotate(360deg); } }
     /* Verlauf (Graph) am unteren Rand, hinter dem Inhalt */
@@ -1555,8 +1600,9 @@
     .iw { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
     .btn.warn-frost { --wc: #7dd3fc; }
     .btn.warn-mold { --wc: #c084fc; }
-    ha-card.card .btn.warn-frost .iw > :is(ha-icon, ha-state-icon):not(.wicon),
-    ha-card.card .btn.warn-mold .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
+    .btn.warn-unavail { --wc: #94a3b8; } .btn.warn-co2 { --wc: #f59e0b; } .btn.warn-power { --wc: #ef4444; }
+    .btn.warn-open { --wc: #fb923c; } .btn.warn-battery { --wc: #f87171; }
+    ha-card.card .btn.wn .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
       width: calc(var(--pb-icon, 56px) * 0.95); height: calc(var(--pb-icon, 56px) * 0.95); box-sizing: border-box; border-radius: 50%;
       display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(var(--pb-icon, 56px) * 0.56);
       border: 0 !important; box-shadow: none !important;
@@ -1564,11 +1610,11 @@
       animation: gg-breathe 3.2s ease-in-out infinite;
     }
     /* mit Füllstand: Bogen bis zum Wert in Warnfarbe (Minus gegen den Uhrzeigersinn), Rest dezent */
-    ha-card.card .btn.gauge:is(.warn-frost, .warn-mold) .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
+    ha-card.card .btn.gauge.wn .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
       background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
         conic-gradient(from 180deg, var(--wc) var(--gp, 0%), color-mix(in srgb, var(--pz-text) 10%, transparent) 0) !important;
     }
-    ha-card.card .btn.gauge.gneg:is(.warn-frost, .warn-mold) .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
+    ha-card.card .btn.gauge.gneg.wn .iw > :is(ha-icon, ha-state-icon):not(.wicon) {
       background: radial-gradient(closest-side, var(--pz-base) 80%, transparent 82%),
         conic-gradient(from 180deg, color-mix(in srgb, var(--pz-text) 10%, transparent) var(--gq, 100%), var(--wc) 0) !important;
     }
@@ -1655,6 +1701,12 @@
     ha-card.card.warnon .btn ha-icon.frost.wblink { animation: gg-blink 1.4s ease-in-out infinite; }
     .empty { padding: 24px; text-align: center; color: var(--pz-muted); }
     .btn.hid { opacity: 0.4; }
+    /* Barrierefreiheit: Rahmen nur bei Tastatur-Bedienung; Bewegungen aus, wenn das Gerät „Bewegung reduzieren“ wünscht */
+    .btn:focus { outline: none; }
+    .btn:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -3px; }
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .btn *, .btn *::before, .btn *::after { animation: none !important; transition: none !important; }
+    }
     .btn.ro { cursor: default; }
   `;
 
@@ -1693,13 +1745,53 @@
 
     /** Frost-Flocke (Glättewarnung): Messwert ist eine Zahl und liegt bei oder unter frost_below. */
     /** Warnung: "frost" (Wert bei/unter frost_below), "mold" (Wert bei/über mold_above) oder "". */
+    /** Barrierefreiheit: Rolle, Tastatur-Fokus und vorgelesener Text (Name, Zustand, Messwert, Warnung); ändert nichts am Aussehen */
+    _a11y(it, nm, wk, ro) {
+      const h = this._hass;
+      const de = isDe(h);
+      const fmt = (e) => { const st = h?.states?.[e]; if (!st) return ""; try { return h.formatEntityState ? h.formatEntityState(st) : st.state; } catch (err) { return st.state; } };
+      const parts = [nm || (de ? "Button" : "Button")];
+      if (it.entity && it.entity !== it.value_entity) { const t = fmt(it.entity); if (t) parts.push(t); }
+      if (it.value_entity && !it.hide_value) { const t = fmt(it.value_entity); if (t) parts.push(t); }
+      if (wk) parts.push(`${de ? "Warnung" : "Warning"}: ${(WARN[wk] || {})[de ? "de" : "en"] || wk}`);
+      if (ro) parts.push(de ? "nur ansehen" : "view only");
+      const tap = it.tap_action || (it.navigation_path ? "navigate" : it.entity ? "more-info" : "none");
+      const act = tap !== "none" || (it.hold_action && it.hold_action !== "none");
+      return `role="${act ? "button" : "group"}"${act ? ' tabindex="0"' : ""}${ro && act ? ' aria-disabled="true"' : ""} aria-label="${esc(parts.join(", "))}"`;
+    }
+
     _warn(it) {
-      const v = Number(this._hass?.states?.[it.value_entity || it.entity]?.state);
-      if (!Number.isFinite(v)) return "";
+      const hs = this._hass?.states || {};
       const set = (x) => x !== undefined && x !== null && x !== "";
-      if (!it.frost_hide && set(it.frost_below) && v <= Number(it.frost_below)) return "frost";
-      const moldAt = set(it.mold_above) ? Number(it.mold_above) : roomOf(it)?.mold ?? null;
-      if (!it.mold_hide && moldAt !== null && v >= moldAt) return "mold";
+      // nicht erreichbar (Option warn_unavailable)
+      if (it.warn_unavailable && [it.entity, it.value_entity].some((e) => e && hs[e]?.state === "unavailable")) return "unavail";
+      const st = hs[it.value_entity || it.entity];
+      const v = Number(st?.state);
+      if (Number.isFinite(v)) {
+        if (!it.frost_hide && set(it.frost_below) && v <= Number(it.frost_below)) return "frost";
+        const moldAt = set(it.mold_above) ? Number(it.mold_above) : roomOf(it)?.mold ?? null;
+        if (!it.mold_hide && moldAt !== null && v >= moldAt) return "mold";
+        if (set(it.co2_above) && isCo2(st) && v >= Number(it.co2_above)) return "co2";
+        if (set(it.power_above) && isPowerW(st) && v >= Number(it.power_above)) return "power";
+      }
+      // zu lange offen: Tür/Fenster (an) bzw. Rollladen/Tor (offen) länger als open_minutes
+      const es = hs[it.entity];
+      if (set(it.open_minutes) && es && ["on", "open", "opening"].includes(es.state)) {
+        const since = Date.parse(es.last_changed);
+        const lim = Number(it.open_minutes) * 60000;
+        if (Number.isFinite(since)) {
+          if (Date.now() - since >= lim) return "open";
+          // Kachel neu zeichnen, sobald die Zeit erreicht ist
+          this._openT = this._openT || {};
+          clearTimeout(this._openT[it.entity]);
+          this._openT[it.entity] = setTimeout(() => this._render(), Math.min(lim - (Date.now() - since) + 500, 2147483000));
+        }
+      }
+      if (set(it.battery_below)) {
+        const be = batteryOf(this._hass, it);
+        const b = Number(hs[be]?.state);
+        if (be && Number.isFinite(b) && b <= Number(it.battery_below)) return "battery";
+      }
       return "";
     }
 
@@ -1794,7 +1886,7 @@
       if (!st) return "";
       const txt = this._hass.formatEntityState ? this._hass.formatEntityState(st)
         : `${st.state}${st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : ""}`;
-      return `<div class="val${below ? ` ${below}` : ""}">${esc(txt)}</div>`;
+      return `<div class="val${below ? ` ${below}` : ""}" aria-hidden="true">${esc(txt)}</div>`;
     }
 
     set hass(hass) {
@@ -1944,10 +2036,10 @@
         const gp = this._gauge(it);
         const gm = !it.gauge_mode || it.gauge_mode === "auto" ? autoMode(kindOf(this._hass, it)) : it.gauge_mode;
         const wk = this._warn(it);
-        return `<div class="btn${wk ? ` warn-${wk}` : ""}${this._spins(it) ? " spin" : ""}${it.graph && it.value_entity && c.value_position !== "ring" ? " hasgr" : ""}${noBottom.has(it) ? " nb" : ""}${gp !== null ? ` gauge${gp < 0 ? " gneg" : ""}${gm !== "single" && !(it.gauge_night && tintOf(c, this._hass)?.night) ? ` gscale${gm === "humidity" ? " ghum" : gm === "power" ? " gpow" : ""}` : ""}` : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}">
+        return `<div class="btn${wk ? ` warn-${wk} wn` : ""}${this._spins(it) ? " spin" : ""}${it.graph && it.value_entity && c.value_position !== "ring" ? " hasgr" : ""}${noBottom.has(it) ? " nb" : ""}${gp !== null ? ` gauge${gp < 0 ? " gneg" : ""}${gm !== "single" && !(it.gauge_night && tintOf(c, this._hass)?.night) ? ` gscale${gm === "humidity" ? " ghum" : gm === "power" ? " gpow" : ""}` : ""}` : ""}${col.blink ? " blink" : ""}${hid ? " hid" : ""}${ro ? " ro" : ""}" data-i="${idx}" style="${esc(style)}" title="${esc(hid ? `${nm} – ${(isDe(this._hass) ? PERM.de : PERM.en).hidden}` : nm)}" ${this._a11y(it, nm, wk, ro)}>
             ${this._graph(it)}
             ${["bottom", "ring", "big", "side"].includes(c.value_position) ? "" : this._value(it)}
-            <div class="in"><span class="iw">${this._icon(it)}${this._spins(it) ? this._icon(it).replace(/^<(ha-[a-z-]+)/, "<$1 class=\"sicon\"") : ""}${wk && it.warn_blink ? `<ha-icon class="wicon" icon="${wk === "frost" ? "mdi:snowflake" : "mdi:bacteria-outline"}"></ha-icon>` : ""}</span>
+            <div class="in" aria-hidden="true"><span class="iw">${this._icon(it)}${this._spins(it) ? this._icon(it).replace(/^<(ha-[a-z-]+)/, "<$1 class=\"sicon\"") : ""}${wk && it.warn_blink ? `<ha-icon class="wicon" icon="${WARN[wk]?.i || "mdi:alert-outline"}"></ha-icon>` : ""}</span>
             ${c.value_position === "ring" ? this._value(it, "ring") : ""}
             ${c.value_position === "side"
               ? `<div class="vb">${nmShown ? `<div class="nm">${esc(nmShown)}</div>` : ""}${it.value_entity && !it.hide_value && this._hass?.states?.[it.value_entity] ? `<div class="sv">${esc(this._valText(it))}</div>` : ""}</div>`
@@ -1960,6 +2052,7 @@
       const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}${c._single ? " single" : ""}${c.value_position === "big" ? " vbig" : c.value_position === "side" ? " vbig vside" : ""}${(!c.value_position || c.value_position === "top") && c.value_pill !== "pill" ? ` vp-${c.value_pill === "corner" ? "corner" : "text"}` : ""}${c._embedded ? " embedded" : ""}${c.align === "left" ? " al-left" : c.align === "right" ? " al-right" : c.align === "center" ? " al-center" : ""}`;
       // nichts sichtbar (z. B. Button nur für andere Personen): Karte ausblenden, außer in der Editor-Vorschau
       this.style.display = items.length || isPreviewEl(this) ? "" : "none";
+      this._focusI = this.shadowRoot.activeElement?.closest?.(".btn")?.dataset?.i ?? null;
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}${Date.now() < (this._warnUntil || 0) ? " warnon" : ""}" style="${r}">${
         items.length ? `<div class="grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${body}</div>`
           : `<div class="empty">${isDe(this._hass) ? "Keine Buttons – im Editor hinzufügen" : "No buttons – add some in the editor"}</div>`
@@ -2066,7 +2159,23 @@
           }
           held = false;
         });
+        // Tastatur: Enter/Leertaste = Tippen, Umschalt+Enter = Gedrückthalten
+        el.addEventListener("keydown", (e) => {
+          if (e.target !== el || el.getAttribute("role") !== "button") return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            this._action(it, e.shiftKey && e.key === "Enter" ? "hold" : "tap");
+          }
+        });
       });
+      // Tastatur-Fokus nach dem Neuzeichnen auf demselben Button lassen
+      if (this._focusI !== undefined && this._focusI !== null) {
+        const fi = this._focusI;
+        this._focusI = null;
+        const refocus = () => this.shadowRoot?.querySelector(`.btn[data-i="${fi}"]`)?.focus({ preventScroll: true });
+        refocus();
+        if (this.shadowRoot.activeElement?.dataset?.i !== fi) setTimeout(refocus, 0);
+      }
     }
 
     /** Aktion eines Buttons: navigate, toggle, more-info oder none (Standard: Tippen navigiert, sonst Details) */
@@ -2129,14 +2238,14 @@
       name: "Name", icon: "Symbol", group_title: "Bezeichnung",
       helpers: { name: "Leer = Name der Entität", room_type: "Bestimmt Idealbereich (grün) und Schimmel-Grenze", icon: "Leer = Symbol der Entität", span: "Leer = 1 Spalte", value_entity: "Leer = kein Messwert",
         gauge_min: "Leer = automatisch passend zur Einheit (°C −20, % 0, W 0)", gauge_max: "Leer = automatisch passend zur Einheit (°C 40, % 100, W 1000)",
-        mold_above: "Leer = Grenze des Raumtyps", frost_below: "Leer = keine Frost-Warnung", space_above: "Leer = Standardabstand", space_below: "Leer = Standardabstand",
+        mold_above: "Leer = Grenze des Raumtyps", frost_below: "Leer = keine Frost-Warnung", co2_above: "Leer = keine CO₂-Warnung; üblich sind 1000 ppm (lüften)", power_above: "Leer = keine Verbrauchs-Warnung", open_minutes: "Leer = keine Warnung; gilt für Tür-/Fensterkontakte (an) und Rollläden/Tore (offen)", battery_below: "Leer = keine Akku-Warnung, z. B. 20", battery_entity: "Leer = automatisch der Akku des Geräts", warn_unavailable: "Grauer Ring, wenn das Gerät oder der Messwert nicht erreichbar ist", space_above: "Leer = Standardabstand", space_below: "Leer = Standardabstand",
         group_title: "Erscheint nur hier in der Liste, nicht auf der Karte", navigation_path: "Leer = kein Ziel", entity: "Leer = keine Entität" }, navigation_path: "Ziel: Dashboard oder Link",
       entity: "Entität (wird geschaltet bzw. bestimmt Symbol, Name und Farbe)", span: "Breite in Spalten", value_entity: "Messwert (optional, z. B. Temperatur, Luftfeuchte, Leistung)", sec_btn_look: "2. Aussehen", sec_btn_fn: "1. Funktion", sec_btn_value: "3. Messwert", show_value: "Wert anzeigen (aus: nur Ring und Graph)", spin: "Symbol dreht sich, wenn eingeschaltet (bei Lüftern automatisch)", room_type: "Raumtyp (Idealwerte für die Luftfeuchte)", room_types: [["living", "Wohnraum, beheizt (ideal 40–60 %, Schimmel ab 70 %)"], ["bath", "Bad / Feuchtraum (40–65 %, ab 75 %)"], ["cellar", "Keller (45–65 %, ab 70 %)"], ["garage_heated", "Garage, beheizt (40–65 %, ab 75 %)"], ["garage", "Garage, unbeheizt (50–80 %, ab 85 %)"], ["outdoor", "Außenbereich (40–90 %, keine Schimmel-Warnung)"]], sec_btn_ring: "4. Ring", sec_btn_graph: "5. Verlauf (Graph)", sec_btn_warn: "6. Warnungen",
       graph: "Verlauf als Graph anzeigen", graph_hours: "Zeitraum", graph_color: "Farbe des Graphen",
       graph_ranges: [["1", "1 Stunde"], ["6", "6 Stunden"], ["12", "12 Stunden"], ["24", "1 Tag"], ["48", "2 Tage"], ["168", "1 Woche"], ["720", "1 Monat"]],
-      graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von", gauge_max: "Füllstand bis", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (°C)", mold_above: "Schimmel-Warnung ab (%)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
+      graph_colors: [["single", "Einfarbig (Standardfarbe Blau)"], ["scale", "Farbskala (wie der Ring)"], ["range", "Farbverlauf über den gezeigten Bereich"]], sec_card_style: "Stil", sec_card_type: "Button-Typ", sec_card_size: "Größe und Abstände", show_name: "Name anzeigen", big_icon: "Großes Symbol (füllt die Kachel)", gauge: "Ring als Füllstand (Diagramm des Messwerts)", gauge_min: "Füllstand von", gauge_max: "Füllstand bis", gauge_mode: "Ringfarbe", gauge_modes: [["auto", "Automatisch (passend zum Messwert)"], ["single", "Einfarbig (Symbolfarbe)"], ["scale", "Farbskala Temperatur (gefühlt, blau bis dunkelrot)"], ["humidity", "Farbskala Luftfeuchte (trocken – ideal – feucht)"], ["power", "Farbskala Energie (grün bis dunkelrot)"]], frost_below: "Frost-Warnung ab (°C)", mold_above: "Schimmel-Warnung ab (%)", show_frost: "Frost-Warnung (Ring eisblau, schimmert)", co2_above: "CO₂-Warnung ab (Ring gelb-orange)", power_above: "Verbrauchs-Warnung ab (Ring rot)", open_minutes: "Warnung, wenn länger offen als (Ring orange)", battery_below: "Akku-Warnung bei oder unter (Ring hellrot)", battery_entity: "Akku-Sensor (optional)", warn_unavailable: "Warnung, wenn nicht erreichbar", show_mold: "Schimmel-Warnung (Ring violett, schimmert)", warn_blink: "Warnsymbol 3 s blinkend in der Mitte, wenn die Karte ins Bild kommt", gauge_night: "Farbskala nachts in Nachtfarbe (sonst bleibt die Skala)",
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
-      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel", cam_hide: "Knöpfe ausblenden (nur vorhandene werden gezeigt)", cam_nolabel: "Beschriftung der Knöpfe ausblenden (nur Symbole)", cam_quality_text: "Bildqualität als Text im Knopf (Flüssig/HQ/Auto statt Symbol)", cam_quality_badge: "Bildqualität beim Öffnen und Umschalten kurz oben links im Bild zeigen", cam_zoom: "Bild mit zwei Fingern zoomen und mit einem Finger verschieben (Doppeltippen = zurück; am Computer Mausrad)", cam_cache: "Beim Öffnen sofort das Hintergrundbild zeigen (braucht den Eintrag „Kamera-Vorschau“ in Glass Cards)", cam_siren_safe: "Sirene: erstes Tippen schaltet vorsorglich aus (falls ihr Zustand unbekannt ist)", cam_order: "Reihenfolge der Knöpfe (zum Verschieben ziehen)", cam_ring_tile: "Türklingel: Klingeln auf der Kachel anzeigen", cam_call_layout: "Türklingel: Telefon-Knopf", cam_call_layouts: [["normal", "Normal in der Reihe"], ["row", "Groß in der Mitte der Reihe"], ["below", "Groß mittig unter der Reihe"]], cam_ring_open: "Türklingel: nach dem Klingeln Pop-up beim Öffnen des Dashboards gleich zeigen", cam_door: "Türöffner (optional: Schloss, Taster, Schalter oder Skript)", cam_door_confirm: "Türöffner: zweimal tippen zum Öffnen (Sicherheitsabfrage)", cam_ring_popup: "Türklingel: Telefon-Knopf im Pop-up blinkt nach dem Klingeln", cam_ring_minutes: "Türklingel: Klingeln so lange anzeigen", cam_btns: [["call", "Telefon (nur Türklingeln)"], ["door", "Türöffner"], ["quality", "Bildqualität (Flüssig/HQ/Auto)"], ["siren", "Sirene"], ["sound", "Ton"], ["light", "Licht"], ["talk", "Sprechen"], ["reply", "Antwort"], ["full", "Vollbild"], ["more", "Details"]],
+      items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", move_up: "Nach oben", move_down: "Nach unten", remove: "Entfernen", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel", cam_hide: "Knöpfe ausblenden (nur vorhandene werden gezeigt)", cam_nolabel: "Beschriftung der Knöpfe ausblenden (nur Symbole)", cam_quality_text: "Bildqualität als Text im Knopf (Flüssig/HQ/Auto statt Symbol)", cam_quality_badge: "Bildqualität beim Öffnen und Umschalten kurz oben links im Bild zeigen", cam_zoom: "Bild mit zwei Fingern zoomen und mit einem Finger verschieben (Doppeltippen = zurück; am Computer Mausrad)", cam_cache: "Beim Öffnen sofort das Hintergrundbild zeigen (braucht den Eintrag „Kamera-Vorschau“ in Glass Cards)", cam_siren_safe: "Sirene: erstes Tippen schaltet vorsorglich aus (falls ihr Zustand unbekannt ist)", cam_order: "Reihenfolge der Knöpfe (zum Verschieben ziehen)", cam_ring_tile: "Türklingel: Klingeln auf der Kachel anzeigen", cam_call_layout: "Türklingel: Telefon-Knopf", cam_call_layouts: [["normal", "Normal in der Reihe"], ["row", "Groß in der Mitte der Reihe"], ["below", "Groß mittig unter der Reihe"]], cam_ring_open: "Türklingel: nach dem Klingeln Pop-up beim Öffnen des Dashboards gleich zeigen", cam_door: "Türöffner (optional: Schloss, Taster, Schalter oder Skript)", cam_door_confirm: "Türöffner: zweimal tippen zum Öffnen (Sicherheitsabfrage)", cam_ring_popup: "Türklingel: Telefon-Knopf im Pop-up blinkt nach dem Klingeln", cam_ring_minutes: "Türklingel: Klingeln so lange anzeigen", cam_btns: [["call", "Telefon (nur Türklingeln)"], ["door", "Türöffner"], ["quality", "Bildqualität (Flüssig/HQ/Auto)"], ["siren", "Sirene"], ["sound", "Ton"], ["light", "Licht"], ["talk", "Sprechen"], ["reply", "Antwort"], ["full", "Vollbild"], ["more", "Details"]],
       spacer_style: "Darstellung des Trenners", space_above: "Abstand oben (px, negativ = näher)", space_below: "Abstand unten (px, negativ = näher)", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
       look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_pill: "Wertanzeige", value_pills: [["text", "Wertanzeige ohne Pille (Standard)"], ["corner", "Wertanzeige in Pille (Symbol rückt etwas nach unten)"], ["pill", "Wertanzeige in Pille über dem Symbol (bisherige Darstellung)"]], sec_btn_perm: "Berechtigungen", value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
@@ -2146,14 +2255,14 @@
       name: "Name", icon: "Icon", group_title: "Label",
       helpers: { name: "Empty = entity name", room_type: "Sets the ideal range (green) and the mold limit", icon: "Empty = entity icon", span: "Empty = 1 column", value_entity: "Empty = no value",
         gauge_min: "Empty = automatic by unit (°C −20, % 0, W 0)", gauge_max: "Empty = automatic by unit (°C 40, % 100, W 1000)",
-        mold_above: "Empty = limit of the room type", frost_below: "Empty = no frost warning", space_above: "Empty = default spacing", space_below: "Empty = default spacing",
+        mold_above: "Empty = limit of the room type", frost_below: "Empty = no frost warning", co2_above: "Empty = no CO₂ warning; 1000 ppm is common (ventilate)", power_above: "Empty = no consumption warning", open_minutes: "Empty = no warning; for door/window contacts (on) and covers/gates (open)", battery_below: "Empty = no battery warning, e.g. 20", battery_entity: "Empty = the device's battery automatically", warn_unavailable: "Grey ring when the device or value is unavailable", space_above: "Empty = default spacing", space_below: "Empty = default spacing",
         group_title: "Only shown here in the list, not on the card", navigation_path: "Empty = no target", entity: "Empty = no entity" }, navigation_path: "Target: dashboard or link",
       entity: "Entity (switched, and sets icon, name and color)", span: "Width (columns)", value_entity: "Value (optional, e.g. temperature, humidity, power)", sec_btn_look: "2. Appearance", sec_btn_fn: "1. Function", sec_btn_value: "3. Value", show_value: "Show value (off: ring and graph only)", spin: "Icon spins while on (automatic for fans)", room_type: "Room type (ideal values for humidity)", room_types: [["living", "Living space, heated (ideal 40–60 %, mold from 70 %)"], ["bath", "Bathroom / wet room (40–65 %, from 75 %)"], ["cellar", "Cellar (45–65 %, from 70 %)"], ["garage_heated", "Garage, heated (40–65 %, from 75 %)"], ["garage", "Garage, unheated (50–80 %, from 85 %)"], ["outdoor", "Outdoor (40–90 %, no mold warning)"]], sec_btn_ring: "4. Ring", sec_btn_graph: "5. History (graph)", sec_btn_warn: "6. Warnings",
       graph: "Show history as a graph", graph_hours: "Period", graph_color: "Graph color",
       graph_ranges: [["1", "1 hour"], ["6", "6 hours"], ["12", "12 hours"], ["24", "1 day"], ["48", "2 days"], ["168", "1 week"], ["720", "1 month"]],
-      graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from", gauge_max: "Gauge to", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
+      graph_colors: [["single", "Single color (default blue)"], ["scale", "Color scale (like the ring)"], ["range", "Color gradient over the shown range"]], sec_card_style: "Style", sec_card_type: "Button type", sec_card_size: "Size and spacing", show_name: "Show name", big_icon: "Large icon (fills the tile)", gauge: "Ring as level gauge (chart of the value)", gauge_min: "Gauge from", gauge_max: "Gauge to", gauge_mode: "Ring color", gauge_modes: [["auto", "Automatic (matches the value)"], ["single", "Single color (icon color)"], ["scale", "Temperature color scale (felt, blue to dark red)"], ["humidity", "Humidity color scale (dry – ideal – humid)"], ["power", "Energy color scale (green to dark red)"]], frost_below: "Frost warning at or below (e.g. 4 °C)", mold_above: "Mold warning at or above (e.g. 70 %)", show_frost: "Frost warning (ice-blue ring, shimmering)", co2_above: "CO₂ warning from (amber ring)", power_above: "Consumption warning from (red ring)", open_minutes: "Warn when open longer than (orange ring)", battery_below: "Battery warning at or below (light red ring)", battery_entity: "Battery sensor (optional)", warn_unavailable: "Warn when unavailable", show_mold: "Mold warning (violet ring, shimmering)", warn_blink: "Warning icon blinks in the center for 3 s when the card comes into view", gauge_night: "Color scale uses the night color at night (otherwise the scale stays)",
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
-      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target", cam_hide: "Hide buttons (only available ones are shown)", cam_nolabel: "Hide button labels (icons only)", cam_quality_text: "Picture quality as text in the button (instead of an icon)", cam_quality_badge: "Briefly show the picture quality at the top left when opening and switching", cam_zoom: "Pinch to zoom the picture and drag it with one finger (double-tap = reset; mouse wheel on a computer)", cam_cache: "Show the background image right away when opening (needs the Glass Cards entry \"Camera preview\")", cam_siren_safe: "Siren: first tap turns it off as a precaution (when its state is unknown)", cam_order: "Button order (drag to move)", cam_ring_tile: "Doorbell: show the ring on the tile", cam_call_layout: "Doorbell: phone button", cam_call_layouts: [["normal", "Normal in the row"], ["row", "Large in the middle of the row"], ["below", "Large, centered below the row"]], cam_ring_open: "Doorbell: open the pop-up right away when the dashboard is opened after a ring", cam_door: "Door opener (optional: lock, button, switch or script)", cam_door_confirm: "Door opener: tap twice to open (safety check)", cam_ring_popup: "Doorbell: phone button in the pop-up blinks after a ring", cam_ring_minutes: "Doorbell: show the ring for", cam_btns: [["call", "Phone (doorbells only)"], ["door", "Door opener"], ["quality", "Picture quality (smooth/HQ/auto)"], ["siren", "Siren"], ["sound", "Sound"], ["light", "Light"], ["talk", "Talk"], ["reply", "Reply"], ["full", "Full screen"], ["more", "Details"]],
+      items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", move_up: "Move up", move_down: "Move down", remove: "Remove", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target", cam_hide: "Hide buttons (only available ones are shown)", cam_nolabel: "Hide button labels (icons only)", cam_quality_text: "Picture quality as text in the button (instead of an icon)", cam_quality_badge: "Briefly show the picture quality at the top left when opening and switching", cam_zoom: "Pinch to zoom the picture and drag it with one finger (double-tap = reset; mouse wheel on a computer)", cam_cache: "Show the background image right away when opening (needs the Glass Cards entry \"Camera preview\")", cam_siren_safe: "Siren: first tap turns it off as a precaution (when its state is unknown)", cam_order: "Button order (drag to move)", cam_ring_tile: "Doorbell: show the ring on the tile", cam_call_layout: "Doorbell: phone button", cam_call_layouts: [["normal", "Normal in the row"], ["row", "Large in the middle of the row"], ["below", "Large, centered below the row"]], cam_ring_open: "Doorbell: open the pop-up right away when the dashboard is opened after a ring", cam_door: "Door opener (optional: lock, button, switch or script)", cam_door_confirm: "Door opener: tap twice to open (safety check)", cam_ring_popup: "Doorbell: phone button in the pop-up blinks after a ring", cam_ring_minutes: "Doorbell: show the ring for", cam_btns: [["call", "Phone (doorbells only)"], ["door", "Door opener"], ["quality", "Picture quality (smooth/HQ/auto)"], ["siren", "Siren"], ["sound", "Sound"], ["light", "Light"], ["talk", "Talk"], ["reply", "Reply"], ["full", "Full screen"], ["more", "Details"]],
       spacer_style: "Spacer style", space_above: "Space above (px, negative = closer)", space_below: "Space below (px, negative = closer)", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
       look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_pill: "Value display", value_pills: [["text", "Value without pill (default)"], ["corner", "Value in a pill (icon moves down a little)"], ["pill", "Value in a pill over the icon (previous look)"]], sec_btn_perm: "Permissions", value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
@@ -2469,15 +2578,21 @@
         box.className = `it${it.type === "spacer" || it.type === "placeholder" ? " spacer" : ""}${this._open === i ? " open" : ""}`;
         box.innerHTML = `<div class="bar">${it.type === "spacer" ? '<ha-icon class="pv" icon="mdi:minus"></ha-icon>' : it.type === "placeholder" ? '<ha-icon class="pv" icon="mdi:checkbox-blank-outline"></ha-icon>' : it.type === "window" ? '<ha-icon class="pv" icon="mdi:weather-partly-cloudy"></ha-icon>' : it.type === "group" ? '<ha-icon class="pv" icon="mdi:view-grid-outline"></ha-icon>' : it.type === "card" ? '<ha-icon class="pv" icon="mdi:card-outline"></ha-icon>' : `<span class="pv"></span>`}
           <span class="sp">${esc(this._label(it))}</span>
-          <button class="ib" data-a="up" ${i === 0 ? "disabled" : ""}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
-          <button class="ib" data-a="down" ${i === items.length - 1 ? "disabled" : ""}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
-          <button class="ib" data-a="dup" title="${esc(this._l.duplicate)}"><ha-icon icon="mdi:content-copy"></ha-icon></button>
-          <button class="ib" data-a="del"><ha-icon icon="mdi:delete-outline"></ha-icon></button></div><div class="body"></div>`;
+          <button class="ib" data-a="up" ${i === 0 ? "disabled" : ""} title="${esc(this._l.move_up)}" aria-label="${esc(this._l.move_up)}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+          <button class="ib" data-a="down" ${i === items.length - 1 ? "disabled" : ""} title="${esc(this._l.move_down)}" aria-label="${esc(this._l.move_down)}"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+          <button class="ib" data-a="dup" title="${esc(this._l.duplicate)}" aria-label="${esc(this._l.duplicate)}"><ha-icon icon="mdi:content-copy"></ha-icon></button>
+          <button class="ib" data-a="del" title="${esc(this._l.remove)}" aria-label="${esc(this._l.remove)}"><ha-icon icon="mdi:delete-outline"></ha-icon></button></div><div class="body"></div>`;
+        // Aufklappen auch per Tastatur (Enter/Leertaste) und für die Sprachausgabe
+        const barEl = box.querySelector(".bar");
+        barEl.setAttribute("role", "button");
+        barEl.tabIndex = 0;
+        barEl.setAttribute("aria-expanded", String(this._open === i));
+        barEl.addEventListener("keydown", (e) => { if (e.target === barEl && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); barEl.click(); } });
         if (!NOT_BTN.includes(it.type)) this._pv(box, it);
         box.querySelector(".bar").addEventListener("click", (e) => {
           if (e.target.closest("button")) return;
           this._open = this._open === i ? -1 : i;
-          this.shadowRoot.querySelectorAll(".it").forEach((el, j) => el.classList.toggle("open", j === this._open));
+          this.shadowRoot.querySelectorAll(".it").forEach((el, j) => { el.classList.toggle("open", j === this._open); el.querySelector(".bar")?.setAttribute("aria-expanded", String(j === this._open)); });
         });
         box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this._move(i, b.dataset.a)));
         const f = (NOT_BTN.includes(it.type) ? (sc, d, cb) => this._form(sc, d, cb) : (sc, d, cb) => multiForm((s2, d2, cb2) => this._form(s2, d2, cb2), (n) => this._l[n] ?? n, sc, d, cb))(this._itemSchema(it), withShow(it), (v1) => {
@@ -3011,11 +3126,16 @@
     // Platz für das Schließen-Kreuz neben dem Akku
     requestAnimationFrame(() => card.shadowRoot?.querySelector(".vh")?.style.setProperty("padding-right", "40px"));
     const iv = setInterval(() => { const h = getHass(); if (h) card.hass = h; card.shadowRoot?.querySelector(".vh")?.style.setProperty("padding-right", "40px"); }, 1000);
-    const close = () => { clearInterval(iv); ov.remove(); window.removeEventListener("popstate", close); };
+    const ret = deepActive();
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const close = () => { clearInterval(iv); ov.remove(); window.removeEventListener("popstate", close); document.removeEventListener("keydown", onKey); ret?.focus?.({ preventScroll: true }); };
     ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
     ov.querySelector(".x").addEventListener("click", close);
     window.addEventListener("popstate", close);
+    document.addEventListener("keydown", onKey);
+    a11yDialog(ov, cfg.name || hass.states[cfg.entity]?.attributes?.friendly_name || "");
     root.appendChild(ov);
+    ov.querySelector(".x")?.focus({ preventScroll: true });
   };
 
   const VEL = {
