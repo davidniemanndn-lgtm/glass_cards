@@ -219,6 +219,10 @@ Card option *Value display* (`value_pill`, only for the button type "Tile – ic
 
 Button settings in the editor (Glass Grid items and Glass Button) are split into numbered sections that start collapsed: Function, Appearance (now including the state colors), Value, Ring, History, Permissions (who sees it / who may operate it, with a short summary in the header) and, at the bottom, Warnings (when available).
 
+More warnings (section Warnings, all off until a limit is set; same shimmering ring as frost/mold in their own color, optional blinking icon): CO₂ from X ppm (`co2_above`, amber), consumption from X W (`power_above`, red), open longer than X minutes for door/window contacts and covers (`open_minutes`, orange), battery at or below X % (`battery_below`, light red; the device's battery sensor is found automatically or set with `battery_entity`) and unavailable (`warn_unavailable`, grey).
+
+Accessibility (no visual change): tiles that do something are buttons for screen readers and the keyboard (Tab to reach, Enter/Space = tap, Shift+Enter = hold, focus ring only when using the keyboard, focus kept when the tile updates); every tile reads its name, state, value and warning. Animations stop when the device asks for reduced motion. The camera pop-up is a dialog, takes the focus when opened, closes with Esc and gives the focus back. In the editor the item rows open with Enter/Space and the move/duplicate/remove buttons have names.
+
 The first matching row wins; `*` at the end matches every state starting like that. Without own rows an `alarm_control_panel` uses exactly the rules above (plus `arming` in yellow).
 
 ---
