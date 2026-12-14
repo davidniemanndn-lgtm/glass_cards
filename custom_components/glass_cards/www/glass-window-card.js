@@ -7,7 +7,7 @@
  * (oder direkt ein Sensor von Waste Collection Schedule mit Terminen als Attribute).
  */
 (() => {
-  const VERSION = "2026.12.80";
+  const VERSION = "2026.12.81";
   const CARD = "glass-window-card";
   const LEGACY = "glass-glance-card"; // alter Name bis 2026.12.25, bleibt nutzbar
 
@@ -31,13 +31,17 @@
     "deep-orange": "#f97316", red: "#f87171", pink: "#f472b6", purple: "#c084fc", "deep-purple": "#a78bfa",
     indigo: "#818cf8", brown: "#b08968", grey: "#a1a1aa", "blue-grey": "#94a3b8", black: "#52525b", white: "#f4f4f5",
   };
+  /** Nur gültige CSS-Farben durchlassen, sonst null; Zeichen, die aus style="…" oder der Deklaration ausbrechen könnten, nie */
+  const safeColor = (c) => {
+    const s = (Array.isArray(c) ? `rgb(${c.join(",")})` : typeof c === "string" ? c : "").trim();
+    return s && !/[<>"'`;{}\\]/.test(s) && window.CSS?.supports?.("color", s) ? s : null;
+  };
   const colorOf = (c) => {
-    if (!c) return PALETTE.grey;
-    if (Array.isArray(c)) return `rgb(${c.join(",")})`;
-    if (PALETTE[c]) return PALETTE[c];
-    if (/^(#|rgb|hsl|var\()/.test(c)) return c;
-    if (typeof c === "string" && window.CSS?.supports?.("color", c)) return c;
-    return `var(--${c}-color, ${PALETTE.grey})`;
+    if (typeof c === "string" && Object.hasOwn(PALETTE, c)) return PALETTE[c];
+    const s = safeColor(c);
+    if (s) return s;
+    // Farbname aus dem HA-Design, z. B. „primary“ → --primary-color
+    return typeof c === "string" && /^[\w-]+$/.test(c) ? `var(--${c}-color, ${PALETTE.grey})` : PALETTE.grey;
   };
 
   // Wetterzustand → Symbol und Farbe
@@ -412,7 +416,6 @@
   // Benutzerrechte nach gemeinsamem Standard: „Wer sieht es“ / „Wer darf bedienen“ (HA-Benutzerkonten)
   // Schlüssel: <p>visible_users, <p>visible_mode (only|except), restricted_users + restricted_mode (Glass Cards: view = nur ansehen).
   // Alt: users / waste_users (= only), view_only_users (= restricted, view).
-  const SERVICE_NAMES = /^(claude|mqtt|mqtt[-_ ]?user|node[-_ ]?red|esphome|zigbee2mqtt|music assistant|home assistant.*)$/i;
   let usersPromise = null;
   const loadUsers = (hass) => {
     if (!usersPromise) {
@@ -422,7 +425,7 @@
           if (id.startsWith("person.") && s?.attributes?.user_id) pics[s.attributes.user_id] = s.attributes.entity_picture || null;
         });
         return list
-          .filter((u) => !u.system_generated && u.is_active !== false && !SERVICE_NAMES.test(u.name || ""))
+          .filter((u) => !u.system_generated && u.is_active !== false)
           .map((u) => ({ id: u.id, name: u.name || u.id, pic: pics[u.id] || null }))
           .sort((a, b) => a.name.localeCompare(b.name));
       }).catch(() => { usersPromise = null; return []; });
@@ -800,7 +803,7 @@
         : "";
       if (c.show_weather === false) return `<div class="sec weather clock-only">${clock}</div>`;
       const wrap = (inner, color, more) =>
-        `<div class="sec weather${clock ? " has-clock" : ""}" style="--c:${color}">${clock}${clock ? '<div class="vsep"></div>' : ""}<div class="wbox"${more ? ` data-more="${esc(more)}"` : ""}>${inner}</div></div>`;
+        `<div class="sec weather${clock ? " has-clock" : ""}" style="--c:${esc(color)}">${clock}${clock ? '<div class="vsep"></div>' : ""}<div class="wbox"${more ? ` data-more="${esc(more)}"` : ""}>${inner}</div></div>`;
       // GPS-Wetter (Standard) oder per Doppelklick das Heimatwetter (eingestellte Wetter-Entität)
       const gpsId = weatherIdFor(c, this._hass);
       const hasGps = gpsId && gpsId !== c.weather_entity;
@@ -854,7 +857,7 @@
         const tip = isDe(this._hass) ? `Gespeicherte Termine – die Quelle liefert gerade keine Daten${when ? ` (Stand ${when})` : ""}` : `Saved dates – the source delivers no data right now${when ? ` (as of ${when})` : ""}`;
         stale = `<span class="stale" title="${esc(tip)}"></span>`;
       }
-      return `<div class="sec waste${c.more_position === "side" ? "" : " below"}" style="--c:${s.color}">${stale}
+      return `<div class="sec waste${c.more_position === "side" ? "" : " below"}" style="--c:${esc(s.color)}">${stale}
           <div class="main">
             <div class="ic"><ha-icon icon="${esc(s.icon)}"></ha-icon></div>
             <div class="txt">
@@ -863,7 +866,7 @@
           </div>
           ${rest.length ? `<div class="more">${rest.map((i) => {
             const rs = styleFor(i.type, types);
-            return `<div class="row" style="--c:${rs.color}" title="${esc(i.type)}"><ha-icon icon="${esc(rs.icon)}"></ha-icon>${c.more_names ? `<span class="n">${esc(rs.name)}</span>` : ""}<span class="d">${esc(t.days(i.days))}</span></div>`;
+            return `<div class="row" style="--c:${esc(rs.color)}" title="${esc(i.type)}"><ha-icon icon="${esc(rs.icon)}"></ha-icon>${c.more_names ? `<span class="n">${esc(rs.name)}</span>` : ""}<span class="d">${esc(t.days(i.days))}</span></div>`;
           }).join("")}</div>` : ""}
         </div>`;
     }
@@ -921,7 +924,7 @@
 ha-card.card.embedded { padding-left: 4px !important; padding-right: 4px !important; }
 ha-card.card.embedded { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ha-card.card.embedded::before, ha-card.card.embedded::after { display: none !important; }
-</style><ha-card class="${cls}" style="${h}${r}${night}">${parts.join('<div class="sep"></div>')}</ha-card>`;
+</style><ha-card class="${cls}" style="${esc(`${h}${r}${night}`)}">${parts.join('<div class="sep"></div>')}</ha-card>`;
       if (c.look !== "soft" && !c._embedded) glassLight(this.shadowRoot.querySelector("ha-card"));
       // Einfach-Klick: Details; Doppelklick/Doppeltippen: zwischen GPS- und Heimatwetter wechseln
       this.shadowRoot.querySelectorAll("[data-more]").forEach((el) => {
@@ -1148,7 +1151,7 @@ ha-card.card.embedded::before, ha-card.card.embedded::after { display: none !imp
       this._typeForms = types.map((tp, i) => {
         const box = document.createElement("div");
         box.className = "type";
-        box.innerHTML = `<div class="bar"><ha-icon class="pv" icon="${esc(tp.icon || FALLBACK.icon)}" style="color:${colorOf(tp.color)}"></ha-icon>
+        box.innerHTML = `<div class="bar"><ha-icon class="pv" icon="${esc(tp.icon || FALLBACK.icon)}" style="color:${esc(colorOf(tp.color))}"></ha-icon>
           <span class="sp">${esc(tp.name || tp.match || "")}</span>
           <button class="ib" data-a="up" ${i === 0 ? "disabled" : ""}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="ib" data-a="down" ${i === types.length - 1 ? "disabled" : ""}><ha-icon icon="mdi:arrow-down"></ha-icon></button>

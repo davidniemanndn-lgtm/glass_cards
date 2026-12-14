@@ -4,7 +4,7 @@
  * Grafischer Editor: Buttons und Trenner anlegen, verschieben, löschen; Sichtbarkeit je Benutzer.
  */
 (() => {
-  const VERSION = "2026.12.80";
+  const VERSION = "2026.12.81";
   const CARD = "glass-grid-card";
   // Symbolstil „Modern“: gefüllte Standardsymbole durch schlanke Umriss-Varianten ersetzen (nur Anzeige, die Konfiguration bleibt)
   const MODERN_ICONS = {
@@ -680,7 +680,12 @@
   const NOT_BTN = ["spacer", "placeholder", "window", "group", "card"];
 
   const DEFAULTS = { columns: 2, button_height: 100, icon_size: 56, radius: 12, card_style: "auto", night_mode: true, night_color: "#ff8c00" };
-  const toCss = (c) => (Array.isArray(c) ? `rgb(${c.join(",")})` : c);
+  /** Nur gültige CSS-Farben durchlassen, sonst null; Zeichen, die aus style="…" oder der Deklaration ausbrechen könnten, nie */
+  const safeColor = (c) => {
+    const s = (Array.isArray(c) ? `rgb(${c.join(",")})` : typeof c === "string" ? c : "").trim();
+    return s && !/[<>"'`;{}\\]/.test(s) && window.CSS?.supports?.("color", s) ? s : null;
+  };
+  const toCss = safeColor;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const isDe = (hass) => (hass?.locale?.language || hass?.language || "de").startsWith("de");
@@ -1143,7 +1148,6 @@
   // Benutzerrechte nach gemeinsamem Standard: „Wer sieht es“ / „Wer darf bedienen“ (HA-Benutzerkonten)
   // Schlüssel: <p>visible_users, <p>visible_mode (only|except), restricted_users + restricted_mode (Glass Cards: view = nur ansehen).
   // Alt: users / waste_users (= only), view_only_users (= restricted, view).
-  const SERVICE_NAMES = /^(claude|mqtt|mqtt[-_ ]?user|node[-_ ]?red|esphome|zigbee2mqtt|music assistant|home assistant.*)$/i;
   let usersPromise = null;
   const loadUsers = (hass) => {
     if (!usersPromise) {
@@ -1153,7 +1157,7 @@
           if (id.startsWith("person.") && s?.attributes?.user_id) pics[s.attributes.user_id] = s.attributes.entity_picture || null;
         });
         return list
-          .filter((u) => !u.system_generated && u.is_active !== false && !SERVICE_NAMES.test(u.name || ""))
+          .filter((u) => !u.system_generated && u.is_active !== false)
           .map((u) => ({ id: u.id, name: u.name || u.id, pic: pics[u.id] || null }))
           .sort((a, b) => a.name.localeCompare(b.name));
       }).catch(() => { usersPromise = null; return []; });
@@ -3031,11 +3035,11 @@
       const st = hass.states[c.entity];
       const light = isLight(c.card_style, hass);
       const tint = tintOf(c, hass);
-      const acc = tint ? toCss(tint.color) : light ? "#0284c7" : "#38bdf8";
+      const acc = (tint && toCss(tint.color)) || (light ? "#0284c7" : "#38bdf8");
       const cls = `card${light ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}`;
       const style = `--vac-acc:${acc};border-radius:${Number(c.radius ?? 12)}px;`;
       if (!st) {
-        this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}${VAC_CSS}</style><ha-card class="${cls}" style="${style}"><div class="vnf">${esc(T.not_found)}${c.entity ? `: ${esc(c.entity)}` : ""}</div></ha-card>`;
+        this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}${VAC_CSS}</style><ha-card class="${cls}" style="${esc(style)}"><div class="vnf">${esc(T.not_found)}${c.entity ? `: ${esc(c.entity)}` : ""}</div></ha-card>`;
         return;
       }
       const ro = viewOnlyBy(c, hass);
@@ -3062,7 +3066,7 @@
       const rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((a) => hass.areas?.[a]);
       const roomHtml = rooms.length ? `<div class="vh2">${esc(T.rooms)}</div><div class="vchips">${rooms.map((a) => `<button class="vchip${this._arm === a ? " arm" : ""}" data-r="${esc(a)}" ${ro || !avail || s === "cleaning" ? "disabled" : ""}><ha-icon icon="${esc(hass.areas[a].icon || "mdi:floor-plan")}"></ha-icon>${esc(this._arm === a ? T.again : hass.areas[a].name)}</button>`).join("")}</div>` : "";
       const name = c.name || st.attributes.friendly_name || c.entity;
-      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}${VAC_CSS}</style><ha-card class="${cls}" style="${style}">
+      this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}${VAC_CSS}</style><ha-card class="${cls}" style="${esc(style)}">
         <div class="vh"><div class="vi${s === "cleaning" ? " run" : ""}"><ha-icon icon="${esc(st.attributes.icon || "mdi:robot-vacuum")}"></ha-icon></div>
           <div class="vt"><div class="vn">${esc(name)}</div><div class="vs">${esc(sub)}</div></div>
           ${Number.isFinite(bat) ? `<div class="vb${low ? " low" : ""}" title="${esc(low ? T.low : T.battery)}"><ha-icon icon="${batIcon}"></ha-icon>${Math.round(bat)} %</div>` : ""}</div>
