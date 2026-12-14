@@ -105,4 +105,8 @@ class AlertImageView(HomeAssistantView):
         data = await self.hass.async_add_executor_job(_read)
         if data is None:
             return web.Response(status=HTTPStatus.NOT_FOUND)
-        return web.Response(body=data, content_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
+        return web.Response(
+            body=data,
+            content_type="image/jpeg",
+            headers={"Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"},
+        )

@@ -52,6 +52,30 @@ PLATFORMS = ["sensor"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+# Zeitstempel aus Karten dürfen höchstens so weit in der Zukunft liegen (ms)
+_MAX_AHEAD = 60_000
+
+
+def _apply_stamp(options: dict, updated: int | None, now: int) -> bool:
+    """Zeitstempel (ms) einer Design-Änderung prüfen und merken; False = veraltet, Änderung verwerfen.
+
+    Ältere Änderungen (z. B. aus einer veralteten Karte) überschreiben keine neueren. Stempel aus der
+    Zukunft werden gekappt, sonst wären alle späteren Änderungen gesperrt.
+    """
+    limit = now + _MAX_AHEAD
+    stamp = int(updated or now)
+    if stamp > limit:
+        # Uhr eines Geräts geht vor: die Karte schickt denselben Stempel bei jedem Laden, nur einmal annehmen
+        if stamp == options.get("updated_ahead"):
+            return False
+        options["updated_ahead"] = stamp
+        stamp = limit
+    elif stamp == options.get("updated_ahead"):
+        return False
+    if stamp < min(int(options.get("updated", 0)), limit):
+        return False
+    options["updated"] = stamp
+    return True
 
 
 def _cards_entry(hass: HomeAssistant) -> ConfigEntry | None:
@@ -80,11 +104,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if entry is None:
             raise ServiceValidationError("Glass Cards: Karten-Eintrag fehlt.")
         options = dict(entry.options)
-        # Zeitstempel (ms): ältere Änderungen (z. B. aus einer veralteten Karte) überschreiben keine neueren
-        stamp = int(call.data.get("updated") or time.time() * 1000)
-        if stamp < int(options.get("updated", 0)):
+        if not _apply_stamp(options, call.data.get("updated"), int(time.time() * 1000)):
             return
-        options["updated"] = stamp
         if CONF_NIGHT_MODE in call.data:
             options[CONF_NIGHT_MODE] = call.data[CONF_NIGHT_MODE]
         if CONF_NIGHT_COLOR in call.data:

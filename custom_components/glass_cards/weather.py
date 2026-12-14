@@ -72,7 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class LocationWeather(WeatherEntity):
     """Wetter dort, wo die Person bzw. das Gerät gerade ist."""
 
-    # Name = Ort (z. B. „Steinfeld“); der Eintrag behält den Namen der Person
+    # Name = Ort (z. B. „Musterstadt“); der Eintrag behält den Namen der Person
     _attr_has_entity_name = False
     _attr_should_poll = False
     _attr_attribution = "Weather data by Open-Meteo.com"
