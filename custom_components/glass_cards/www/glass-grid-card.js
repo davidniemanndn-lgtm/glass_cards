@@ -21,7 +21,7 @@
   };
   // Editor: Schalter „Name anzeigen“ (an = Standard) wird als hide_name gespeichert
   // Editor: Standardwerte der Karte sichtbar machen (leere Auswahl = Standard)
-  const cardShow = (c) => ({ ...c, look: c.look || "glass", icon_style: c.icon_style || "standard", value_position: c.value_position || "top", value_pill: c.value_pill || "pill", align: c.align || "center", card_style: c.card_style || "auto" });
+  const cardShow = (c) => ({ ...c, look: c.look || "glass", icon_style: c.icon_style || "standard", value_position: c.value_position || "top", value_pill: c.value_pill || "text", align: c.align || "center", card_style: c.card_style || "auto" });
   const withShow = (d) => ({ ...d, show_name: !d.hide_name, show_value: !d.hide_value, show_frost: !d.frost_hide, show_mold: !d.mold_hide,
     ...(d.type === "spacer" ? { spacer_style: d.spacer_style || "center" } : d.type === "card" ? { card_size: d.card_size || "full", ...(isCam(d.card) ? { ...camFields(d.card, d), cam_order: d.cam_order && d.cam_order.length ? d.cam_order : ["call", "door", "siren", "quality", "sound", "light", "talk", "reply", "full", "more"], cam_ring_tile: d.cam_ring_tile !== false, cam_ring_popup: d.cam_ring_popup !== false, cam_ring_open: !!d.cam_ring_open, cam_quality_text: !!d.cam_quality_text, cam_quality_badge: !!d.cam_quality_badge, cam_call_layout: d.cam_call_layout || (d.cam_call_big ? "row" : "normal"), cam_door_confirm: d.cam_door_confirm !== false, cam_cache: d.cam_cache !== false, cam_zoom: d.cam_zoom !== false, cam_ring_minutes: Number(d.cam_ring_minutes) || 5 } : {}) } : ["placeholder", "window", "group"].includes(d.type) ? {} : { tap_action: effTap(d), hold_action: d.hold_action || "none", gauge_mode: d.gauge_mode || "auto", graph_hours: String(d.graph_hours || "24"), graph_color: d.graph_color || "single", room_type: d.room_type || "living" }) });
   // eingebettete Kamera (picture-entity / picture-glance mit Kamera): Livestream oder Standbild, Pop-up oder Sprung
@@ -1248,6 +1248,96 @@
     d.querySelector("summary").textContent = title;
     return d;
   };
+  /**
+   * Button-Einstellungen als einzelne aufklappbare Abschnitte (ha-expansion-panel) statt einem großen ha-form:
+   * so lassen sich eigene Bereiche (Zustandsfarben, Berechtigungen) in bzw. zwischen die Abschnitte setzen.
+   * mk(schema, data, onChange) baut ein ha-form; alle Abschnitte starten eingeklappt und werden fortlaufend nummeriert.
+   * Rückgabe: Element mit data/schema wie ha-form, inSec(name) = Platz unter dem Formular eines Abschnitts,
+   * addPanel(name, title, el) = eigener Abschnitt am Ende (title darf eine Funktion sein, z. B. für eine Kurzinfo).
+   */
+  const multiForm = (mk, label, schema, data, onChange) => {
+    const root = document.createElement("div");
+    root.className = "mf";
+    const open = {}, slots = {}, extra = [];
+    let cur = data, sch = [], forms = [];
+    const panel = (name, title, expandedKey) => {
+      if (customElements.get("ha-expansion-panel")) {
+        const pn = document.createElement("ha-expansion-panel");
+        pn.outlined = true;
+        pn.header = title;
+        pn.expanded = !!open[expandedKey];
+        pn.addEventListener("expanded-changed", (e) => { if (e.target === pn) open[expandedKey] = e.detail.expanded; });
+        pn.style.cssText = "display:block;margin:8px 0;";
+        const body = document.createElement("div");
+        body.style.cssText = "padding:4px 12px 12px;";
+        pn.appendChild(body);
+        return { el: pn, body, setTitle: (t) => { pn.header = t; } };
+      }
+      const d = section(title, !!open[expandedKey]);
+      d.addEventListener("toggle", () => { open[expandedKey] = d.open; });
+      return { el: d, body: d.querySelector(".sb"), setTitle: (t) => { d.querySelector("summary").textContent = t; } };
+    };
+    const strip = (t) => String(t ?? "").replace(/^\d+\.\s*/, "");
+    const build = () => {
+      root.innerHTML = "";
+      forms = [];
+      let n = 0, chunk = [];
+      const flush = () => {
+        if (!chunk.length) return;
+        const f = mk(chunk, cur, (v) => { cur = v; forms.forEach((o) => { if (o !== f) o.data = v; }); onChange(v); });
+        forms.push(f);
+        root.appendChild(f);
+        chunk = [];
+      };
+      for (const it of sch) {
+        if (it.type !== "expandable") { chunk.push(it); continue; }
+        flush();
+        n += 1;
+        const pn = panel(it.name, `${n}. ${strip(label(it.name))}`, it.name);
+        const f = mk(it.schema, cur, (v) => { cur = v; forms.forEach((o) => { if (o !== f) o.data = v; }); onChange(v); });
+        forms.push(f);
+        pn.body.appendChild(f);
+        if (slots[it.name]) pn.body.appendChild(slots[it.name]);
+        root.appendChild(pn.el);
+      }
+      flush();
+      for (const x of extra) {
+        n += 1;
+        const num = n;
+        const pn = panel(x.name, "", x.name);
+        x.retitle = () => pn.setTitle(`${num}. ${typeof x.title === "function" ? x.title() : x.title}`);
+        x.retitle();
+        pn.body.appendChild(x.el);
+        root.appendChild(pn.el);
+      }
+    };
+    const shape = (a) => JSON.stringify(a.map((x) => (x.type === "expandable" ? x.name : "-")));
+    Object.defineProperty(root, "schema", {
+      get: () => sch,
+      set: (v) => {
+        const old = sch;
+        sch = v || [];
+        if (forms.length && shape(old) === shape(sch)) {
+          let k = 0, chunk = [];
+          const next = [];
+          for (const it of sch) { if (it.type !== "expandable") { chunk.push(it); continue; } if (chunk.length) { next.push(chunk); chunk = []; } next.push(it.schema); }
+          if (chunk.length) next.push(chunk);
+          next.forEach((s2) => { const f = forms[k++]; if (f && JSON.stringify(f.schema) !== JSON.stringify(s2)) f.schema = s2; });
+        } else build();
+      },
+    });
+    Object.defineProperty(root, "data", { get: () => cur, set: (v) => { cur = v; forms.forEach((f) => { f.data = v; }); } });
+    root.inSec = (name) => { if (!slots[name]) { slots[name] = document.createElement("div"); build(); } return slots[name]; };
+    root.addPanel = (name, title, el) => { const x = { name, title, el }; extra.push(x); build(); return () => x.retitle && x.retitle(); };
+    root.schema = schema;
+    return root;
+  };
+  /** Kurzinfo für den Abschnitt Berechtigungen: „für alle“ oder „eingeschränkt“ */
+  const permShort = (hass, o) => {
+    const de = isDe(hass);
+    const lim = (visList(o, "").users || []).length || restrictedList(o).length;
+    return `${de ? "Berechtigungen" : "Permissions"} · ${lim ? (de ? "eingeschränkt" : "restricted") : (de ? "alle Benutzer" : "all users")}`;
+  };
   const SECTION_CSS = `
     .sec { border: 1px solid var(--divider-color); border-radius: 12px; margin-bottom: 12px; }
     .sec > summary { cursor: pointer; padding: 12px 14px; font-weight: 500; font-size: 15px; list-style: none; display: flex; justify-content: space-between; align-items: center; }
@@ -1857,7 +1947,7 @@
           </div>`;
       }).join("");
       const r = c.radius !== undefined && c.radius !== null && c.radius !== "" ? `border-radius:${Number(c.radius)}px;` : "";
-      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}${c._single ? " single" : ""}${c.value_position === "big" ? " vbig" : c.value_position === "side" ? " vbig vside" : ""}${(!c.value_position || c.value_position === "top") && ["corner", "text"].includes(c.value_pill) ? ` vp-${c.value_pill}` : ""}${c._embedded ? " embedded" : ""}${c.align === "left" ? " al-left" : c.align === "right" ? " al-right" : c.align === "center" ? " al-center" : ""}`;
+      const cls = `card${isLight(c.card_style, this._hass) ? " light" : ""}${c.look === "soft" ? " soft" : c.look === "halo" ? " soft halo" : ""}${c._single ? " single" : ""}${c.value_position === "big" ? " vbig" : c.value_position === "side" ? " vbig vside" : ""}${(!c.value_position || c.value_position === "top") && c.value_pill !== "pill" ? ` vp-${c.value_pill === "corner" ? "corner" : "text"}` : ""}${c._embedded ? " embedded" : ""}${c.align === "left" ? " al-left" : c.align === "right" ? " al-right" : c.align === "center" ? " al-center" : ""}`;
       // nichts sichtbar (z. B. Button nur für andere Personen): Karte ausblenden, außer in der Editor-Vorschau
       this.style.display = items.length || isPreviewEl(this) ? "" : "none";
       this.shadowRoot.innerHTML = `<style>${CSS}${GLASS_CSS}${SOFT_CSS}</style><ha-card class="${cls}${Date.now() < (this._warnUntil || 0) ? " warnon" : ""}" style="${r}">${
@@ -2038,7 +2128,7 @@
       users: "Sichtbar für (Haken = sieht den Button)", title: "Titel (optional)",
       items: "Buttons, Trenner und Platzhalter", add: "Button hinzufügen", add_spacer: "Trenner hinzufügen", add_placeholder: "Platzhalter hinzufügen", placeholder: "Platzhalter", add_window: "Uhr · Wetter · Müll hinzufügen", window: "Uhr · Wetter · Müll", add_group: "Bereich hinzufügen", group: "Bereich", add_card: "Karte einbetten", duplicate: "Duplizieren", card: "Karte", card_frame: "Eigenen Rahmen der Karte behalten", card_hint: "Konfiguration der Karte wie im YAML-Editor von Home Assistant, z. B. type: picture-entity mit camera_view: live für einen Kamerastream.", card_size: "Größe", card_sizes: [["full", "Ganze Breite (Standard)"], ["button", "Wie ein Button"]], card_type: "Kartentyp", card_types: [["picture-entity", "Kamera / Bild einer Entität"], ["picture-glance", "Kamera mit Symbolleiste"], ["thermostat", "Thermostat"], ["tile", "Kachel"], ["entity", "Entität"], ["gauge", "Anzeige (Gauge)"], ["media-control", "Mediensteuerung"], ["weather-forecast", "Wettervorhersage"], ["history-graph", "Verlaufsdiagramm"], ["markdown", "Text (Markdown)"]], card_other: "Andere Karte (aus YAML)", cam_view: "Kamerabild", cam_views: [["live", "Livestream"], ["still", "Standbild (wird regelmäßig aktualisiert)"]], cam_tap: "Beim Tippen", cam_taps: [["popup", "Pop-up mit Livebild"], ["glass", "Glass-Pop-up mit Knöpfen (Sprechen, Sirene, Licht …)"], ["navigate", "Zu einem Dashboard springen"]], cam_path: "Ziel", cam_hide: "Knöpfe ausblenden (nur vorhandene werden gezeigt)", cam_nolabel: "Beschriftung der Knöpfe ausblenden (nur Symbole)", cam_quality_text: "Bildqualität als Text im Knopf (Flüssig/HQ/Auto statt Symbol)", cam_quality_badge: "Bildqualität beim Öffnen und Umschalten kurz oben links im Bild zeigen", cam_zoom: "Bild mit zwei Fingern zoomen und mit einem Finger verschieben (Doppeltippen = zurück; am Computer Mausrad)", cam_cache: "Beim Öffnen sofort das Hintergrundbild zeigen (braucht den Eintrag „Kamera-Vorschau“ in Glass Cards)", cam_siren_safe: "Sirene: erstes Tippen schaltet vorsorglich aus (falls ihr Zustand unbekannt ist)", cam_order: "Reihenfolge der Knöpfe (zum Verschieben ziehen)", cam_ring_tile: "Türklingel: Klingeln auf der Kachel anzeigen", cam_call_layout: "Türklingel: Telefon-Knopf", cam_call_layouts: [["normal", "Normal in der Reihe"], ["row", "Groß in der Mitte der Reihe"], ["below", "Groß mittig unter der Reihe"]], cam_ring_open: "Türklingel: nach dem Klingeln Pop-up beim Öffnen des Dashboards gleich zeigen", cam_door: "Türöffner (optional: Schloss, Taster, Schalter oder Skript)", cam_door_confirm: "Türöffner: zweimal tippen zum Öffnen (Sicherheitsabfrage)", cam_ring_popup: "Türklingel: Telefon-Knopf im Pop-up blinkt nach dem Klingeln", cam_ring_minutes: "Türklingel: Klingeln so lange anzeigen", cam_btns: [["call", "Telefon (nur Türklingeln)"], ["door", "Türöffner"], ["quality", "Bildqualität (Flüssig/HQ/Auto)"], ["siren", "Sirene"], ["sound", "Ton"], ["light", "Licht"], ["talk", "Sprechen"], ["reply", "Antwort"], ["full", "Vollbild"], ["more", "Details"]],
       spacer_style: "Darstellung des Trenners", space_above: "Abstand oben (px, negativ = näher)", space_below: "Abstand unten (px, negativ = näher)", spacer_styles: [["center", "Text mittig zwischen Linien"], ["left", "Kategorie (Symbol und Text links)"]], spacer: "Trenner", hint: "Mit den Pfeilen verschiebst du Buttons, Trenner und Platzhalter. Ein Platzhalter ist ein leerer Bereich in Buttongröße.",
-      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_pill: "Wert oben rechts", value_pills: [["pill", "Pille (Standard)"], ["corner", "Pille in der Ecke – Symbol rückt etwas nach unten"], ["text", "Ohne Pille – nur der Wert"]], value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
+      look: "Stil", looks: [["glass", "Glas"], ["soft", "Soft (erhaben)"], ["halo", "Halo (Symbol im leuchtenden Ring)"]], icon_style: "Symbolstil", align: "Ausrichtung", aligns: [["center", "Zentriert"], ["left", "Linksbündig"], ["right", "Rechtsbündig"]], value_pill: "Wertanzeige", value_pills: [["text", "Wertanzeige ohne Pille (Standard)"], ["corner", "Wertanzeige in Pille (Symbol rückt etwas nach unten)"], ["pill", "Wertanzeige in Pille über dem Symbol (bisherige Darstellung)"]], sec_btn_perm: "Berechtigungen", value_position: "Button-Typ", value_positions: [["top", "Kachel – Symbol oben, Wert oben rechts"], ["ring", "Plakette – Wert als Plakette am Symbol"], ["bottom", "Kachel mit Untertitel – Wert unter dem Namen"], ["big", "Anzeige – Wert groß neben dem Symbol"], ["side", "Zeile – Name und Wert neben dem Symbol"]], icon_styles: [["standard", "Standard (gefüllt)"], ["modern", "Modern (schlanke Umrisse)"]], styles: [["auto", "Automatisch (folgt Home Assistant)"], ["dark", "Dunkel"], ["light", "Hell"]],
     },
     en: {
       sec_look: "Appearance", sec_button: "Button", columns: "Columns", button_height: "Button height (px)", icon_size: "Icon size (px)", radius: "Corner radius (px)", card_style: "Style",
@@ -2055,7 +2145,7 @@
       users: "Visible for (checked = sees the button)", title: "Title (optional)",
       items: "Buttons, spacers and placeholders", add: "Add button", add_spacer: "Add spacer", add_placeholder: "Add placeholder", placeholder: "Placeholder", add_window: "Add clock · weather · waste", window: "Clock · weather · waste", add_group: "Add section", group: "Section", add_card: "Embed card", duplicate: "Duplicate", card: "Card", card_frame: "Keep the card's own frame", card_hint: "Card configuration as in the Home Assistant YAML editor, e.g. type: picture-entity with camera_view: live for a camera stream.", card_size: "Size", card_sizes: [["full", "Full width (default)"], ["button", "Like a button"]], card_type: "Card type", card_types: [["picture-entity", "Camera / picture of an entity"], ["picture-glance", "Camera with toolbar"], ["thermostat", "Thermostat"], ["tile", "Tile"], ["entity", "Entity"], ["gauge", "Gauge"], ["media-control", "Media control"], ["weather-forecast", "Weather forecast"], ["history-graph", "History graph"], ["markdown", "Text (Markdown)"]], card_other: "Other card (from YAML)", cam_view: "Camera image", cam_views: [["live", "Live stream"], ["still", "Still image (refreshed regularly)"]], cam_tap: "On tap", cam_taps: [["popup", "Pop-up with live image"], ["glass", "Glass pop-up with buttons (talk, siren, light …)"], ["navigate", "Go to a dashboard"]], cam_path: "Target", cam_hide: "Hide buttons (only available ones are shown)", cam_nolabel: "Hide button labels (icons only)", cam_quality_text: "Picture quality as text in the button (instead of an icon)", cam_quality_badge: "Briefly show the picture quality at the top left when opening and switching", cam_zoom: "Pinch to zoom the picture and drag it with one finger (double-tap = reset; mouse wheel on a computer)", cam_cache: "Show the background image right away when opening (needs the Glass Cards entry \"Camera preview\")", cam_siren_safe: "Siren: first tap turns it off as a precaution (when its state is unknown)", cam_order: "Button order (drag to move)", cam_ring_tile: "Doorbell: show the ring on the tile", cam_call_layout: "Doorbell: phone button", cam_call_layouts: [["normal", "Normal in the row"], ["row", "Large in the middle of the row"], ["below", "Large, centered below the row"]], cam_ring_open: "Doorbell: open the pop-up right away when the dashboard is opened after a ring", cam_door: "Door opener (optional: lock, button, switch or script)", cam_door_confirm: "Door opener: tap twice to open (safety check)", cam_ring_popup: "Doorbell: phone button in the pop-up blinks after a ring", cam_ring_minutes: "Doorbell: show the ring for", cam_btns: [["call", "Phone (doorbells only)"], ["door", "Door opener"], ["quality", "Picture quality (smooth/HQ/auto)"], ["siren", "Siren"], ["sound", "Sound"], ["light", "Light"], ["talk", "Talk"], ["reply", "Reply"], ["full", "Full screen"], ["more", "Details"]],
       spacer_style: "Spacer style", space_above: "Space above (px, negative = closer)", space_below: "Space below (px, negative = closer)", spacer_styles: [["center", "Text centered between lines"], ["left", "Category (icon and text on the left)"]], spacer: "Spacer", hint: "Use the arrows to move buttons, spacers and placeholders. A placeholder is an empty area the size of a button.",
-      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_pill: "Value top right", value_pills: [["pill", "Pill (default)"], ["corner", "Pill in the corner – icon moves down a little"], ["text", "No pill – value only"]], value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
+      look: "Look", looks: [["glass", "Glass"], ["soft", "Soft (raised)"], ["halo", "Halo (icon in a glowing ring)"]], icon_style: "Icon style", align: "Alignment", aligns: [["center", "Centered"], ["left", "Left"], ["right", "Right"]], value_pill: "Value display", value_pills: [["text", "Value without pill (default)"], ["corner", "Value in a pill (icon moves down a little)"], ["pill", "Value in a pill over the icon (previous look)"]], sec_btn_perm: "Permissions", value_position: "Button type", value_positions: [["top", "Tile – icon on top, value top right"], ["ring", "Badge – value as a badge on the icon"], ["bottom", "Tile with subtitle – value below the name"], ["big", "Display – large value next to the icon"], ["side", "Row – name and value next to the icon"]], icon_styles: [["standard", "Standard (filled)"], ["modern", "Modern (slim outlines)"]], styles: [["auto", "Automatic (follows Home Assistant)"], ["dark", "Dark"], ["light", "Light"]],
     },
   };
 
@@ -2380,7 +2470,7 @@
           this.shadowRoot.querySelectorAll(".it").forEach((el, j) => el.classList.toggle("open", j === this._open));
         });
         box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this._move(i, b.dataset.a)));
-        const f = this._form(this._itemSchema(it), withShow(it), (v1) => {
+        const f = (NOT_BTN.includes(it.type) ? (sc, d, cb) => this._form(sc, d, cb) : (sc, d, cb) => multiForm((s2, d2, cb2) => this._form(s2, d2, cb2), (n) => this._l[n] ?? n, sc, d, cb))(this._itemSchema(it), withShow(it), (v1) => {
           const v0 = fromShow(v1);
           const v = withValue(this._hass, this._config.items[i]?.entity, v0);
           if (v !== v0) queueMicrotask(() => { f.data = withShow(v); });
@@ -2488,16 +2578,17 @@
           box.querySelector(".body").appendChild(we);
         }
         if (!NOT_BTN.includes(it.type)) {
-          box.querySelector(".body").appendChild(permEditor(this._hass, it, "", true, (patch) => {
-            const next = this._config.items.map((x, j) => (j === i ? applyPatch(x, patch) : x));
-            this._update({ ...this._config, items: next });
-          }));
-        }
-        if (!NOT_BTN.includes(it.type)) {
-          box.querySelector(".body").appendChild(rulesEditor(l, it, this._hass, (rules) => {
+          // Zustandsfarben gehören zum Aussehen; Benutzerrechte als eigener, eingeklappter Abschnitt am Ende
+          f.inSec("sec_btn_look").appendChild(rulesEditor(l, it, this._hass, (rules) => {
             const next = this._config.items.map((x, j) => (j === i ? { ...x, state_colors: rules } : x));
             this._update({ ...this._config, items: next });
           }, () => this._config.items[i]?.entity));
+          let retitle = () => {};
+          retitle = f.addPanel("sec_btn_perm", () => permShort(this._hass, this._config.items[i] || it), permEditor(this._hass, it, "", true, (patch) => {
+            const next = this._config.items.map((x, j) => (j === i ? applyPatch(x, patch) : x));
+            this._update({ ...this._config, items: next });
+            queueMicrotask(retitle);
+          }));
         }
         list.appendChild(box);
         return f;
@@ -2652,12 +2743,12 @@
       const secB = section(l.sec_button);
       const secL = section(l.sec_look);
       this.shadowRoot.querySelector(".secs").append(secB, secL);
-      this._main = this._form(this._schema(), merge);
-      secB.querySelector(".sb").append(
-        this._main,
-        rulesEditor(l, this._config, this._hass, (rules) => this._update({ ...this._config, state_colors: rules }), () => this._config.entity),
-        permEditor(this._hass, this._config, "", true, (patch) => this._update(applyPatch(this._config, patch))),
-      );
+      this._main = multiForm((sc, d, cb) => { const f = this._form(sc, cb); f.data = d; return f; }, (n) => this._l[n] ?? n, this._schema(), cardShow(withShow(this._config)), merge);
+      // Zustandsfarben gehören zum Aussehen; Benutzerrechte als eigener, eingeklappter Abschnitt am Ende
+      this._main.inSec("sec_btn_look").appendChild(rulesEditor(l, this._config, this._hass, (rules) => this._update({ ...this._config, state_colors: rules }), () => this._config.entity));
+      let retitle = () => {};
+      retitle = this._main.addPanel("sec_btn_perm", () => permShort(this._hass, this._config), permEditor(this._hass, this._config, "", true, (patch) => { this._update(applyPatch(this._config, patch)); queueMicrotask(retitle); }));
+      secB.querySelector(".sb").append(this._main);
       this._fLook = this._form(this._lookSchema(), merge);
       const colorsHead = document.createElement("div");
       colorsHead.className = "sub2";
