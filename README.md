@@ -215,6 +215,8 @@ A button with an `entity` but without `navigation_path` opens the entity's more-
 
 Card option *Color indicators (binary sensors) yellow when on* (`binary_on_color: true`, off by default, also on Glass Button and inherited by sections): binary sensors without their own list get the same yellow "on" color as switches and lights, e.g. a window that is open or motion that is detected.
 
+Card option *Value top right* (`value_pill`, only for the button type "Tile – icon on top, value top right", also on Glass Button and inherited by sections): `pill` (default) keeps the value pill as before; `corner` tucks a smaller pill into the corner and moves the icon and name down a little so the ring is not covered; `text` shows only the value, without a pill.
+
 The first matching row wins; `*` at the end matches every state starting like that. Without own rows an `alarm_control_panel` uses exactly the rules above (plus `arming` in yellow).
 
 ---
